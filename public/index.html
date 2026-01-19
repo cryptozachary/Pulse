@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pulse | Wallet Wellness</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div class="brand">Pulse</div>
+        <p class="muted">Wallet wellness, clearly.</p>
+      </div>
+      <div class="top-actions">
+        <span class="status-pill" id="statusPill">Disconnected</span>
+        <button id="connectButton" class="primary">Connect wallet</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="panel hero-score">
+        <div class="label">Pulse score</div>
+        <div class="score-row">
+          <div>
+            <div class="score-number" id="pulseScore">--</div>
+            <div class="trend" id="pulseTrend">Waiting for snapshot</div>
+          </div>
+          <div class="trend-pill" id="trendPill">--</div>
+        </div>
+        <div class="meta-row">
+          <div>
+            <div class="meta-label">Wallet</div>
+            <div class="meta-value" id="walletAddress">Not connected</div>
+          </div>
+          <div>
+            <div class="meta-label">Network</div>
+            <div class="meta-value" id="networkName">Unknown</div>
+          </div>
+          <div>
+            <div class="meta-label">Last snapshot</div>
+            <div class="meta-value" id="lastSnapshot">None yet</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel hero-actions">
+        <div class="label">Snapshots</div>
+        <p class="muted small">Pulse can capture your wallet health monthly by default. You can stay on manual-only if you prefer.</p>
+        <div class="frequency">
+          <label class="radio">
+            <input type="radio" name="frequency" value="monthly" checked>
+            <span>Monthly (recommended)</span>
+          </label>
+          <label class="radio">
+            <input type="radio" name="frequency" value="manual">
+            <span>Manual only</span>
+          </label>
+        </div>
+        <button id="snapshotButton" class="secondary">Run snapshot now</button>
+        <div class="inline-note" id="snapshotNote">No snapshots yet.</div>
+      </div>
+    </section>
+
+    <section class="panel breakdown">
+      <div class="section-header">
+        <div>
+          <div class="label">Breakdown</div>
+          <p class="muted small">Four categories shape your Pulse score. Trends matter more than absolutes.</p>
+        </div>
+        <div class="badge" id="trendSummary">--</div>
+      </div>
+      <div class="metric-grid">
+        <div class="metric-card" data-key="connections">
+          <div class="metric-label">Connections</div>
+          <div class="metric-score" id="scoreConnections">--</div>
+          <div class="metric-desc" id="descConnections">Pending snapshot</div>
+        </div>
+        <div class="metric-card" data-key="activity">
+          <div class="metric-label">Activity patterns</div>
+          <div class="metric-score" id="scoreActivity">--</div>
+          <div class="metric-desc" id="descActivity">Pending snapshot</div>
+        </div>
+        <div class="metric-card" data-key="exposure">
+          <div class="metric-label">Asset exposure</div>
+          <div class="metric-score" id="scoreExposure">--</div>
+          <div class="metric-desc" id="descExposure">Pending snapshot</div>
+        </div>
+        <div class="metric-card" data-key="consistency">
+          <div class="metric-label">Consistency</div>
+          <div class="metric-score" id="scoreConsistency">--</div>
+          <div class="metric-desc" id="descConsistency">Pending snapshot</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="panel list-panel">
+        <div class="section-header">
+          <div>
+            <div class="label">Suggestions</div>
+            <p class="muted small">Pulse highlights the most meaningful cleanups first.</p>
+          </div>
+        </div>
+        <div id="suggestionsList" class="list-body empty">No suggestions yet.</div>
+      </div>
+
+      <div class="panel list-panel">
+        <div class="section-header">
+          <div>
+            <div class="label">Connections</div>
+            <p class="muted small">Recent token approvals by spender. Review inactive or unlimited connections periodically.</p>
+          </div>
+          <a id="revokeLink" class="muted small" target="_blank" rel="noreferrer">Open revoke.cash</a>
+        </div>
+        <div id="connectionsList" class="list-body empty">Connect your wallet to load connections.</div>
+      </div>
+
+      <div class="panel list-panel">
+        <div class="section-header">
+          <div>
+            <div class="label">Recurring activity</div>
+            <p class="muted small">Quiet outflows and subscription-like behavior in recent history.</p>
+          </div>
+        </div>
+        <div id="recurringList" class="list-body empty">No recurring patterns detected yet.</div>
+      </div>
+
+      <div class="panel list-panel">
+        <div class="section-header">
+          <div>
+            <div class="label">History</div>
+            <p class="muted small">Pulse keeps a local history so you can see how things shift month to month.</p>
+          </div>
+          <button id="clearHistory" class="ghost small">Clear local history</button>
+        </div>
+        <div id="historyList" class="list-body empty">No history yet.</div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
