@@ -63,6 +63,12 @@
         </div>
         <button id="snapshotButton" class="secondary">Run snapshot now</button>
         <div class="inline-note" id="snapshotNote">No snapshots yet.</div>
+        <div class="cta-row">
+          <button id="changesButton" class="ghost small">View changes</button>
+          <button id="emailButton" class="ghost small">Email summary</button>
+          <button id="linkButton" class="ghost small">Copy deep link</button>
+        </div>
+        <div class="inline-note" id="linkNote"></div>
       </div>
     </section>
 
@@ -141,6 +147,38 @@
         <div id="historyList" class="list-body empty">No history yet.</div>
       </div>
     </section>
+  </div>
+
+  <div id="changesOverlay" class="overlay hidden">
+    <div class="overlay-backdrop"></div>
+    <div class="overlay-card">
+      <div class="overlay-head">
+        <div>
+          <div class="label">This month’s changes</div>
+          <div class="overlay-title" id="changesTitle">Pulse --</div>
+          <p class="muted small" id="changesSubtitle">Changes compared to last snapshot.</p>
+        </div>
+        <button id="closeChanges" class="ghost small">Close</button>
+      </div>
+      <div class="overlay-body">
+        <div class="changes-group">
+          <div class="group-title">Connections</div>
+          <div id="changesConnections" class="list-body empty">No changes noted.</div>
+        </div>
+        <div class="changes-group">
+          <div class="group-title">Activity</div>
+          <div id="changesActivity" class="list-body empty">No changes noted.</div>
+        </div>
+        <div class="changes-group">
+          <div class="group-title">Exposure</div>
+          <div id="changesExposure" class="list-body empty">No changes noted.</div>
+        </div>
+        <div class="changes-group">
+          <div class="group-title">Consistency</div>
+          <div id="changesConsistency" class="list-body empty">No changes noted.</div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="app.js"></script>

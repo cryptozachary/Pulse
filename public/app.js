@@ -67,6 +67,9 @@ const ERC20_ABI = [
 const ui = {
   connectButton: document.getElementById('connectButton'),
   snapshotButton: document.getElementById('snapshotButton'),
+  changesButton: document.getElementById('changesButton'),
+  emailButton: document.getElementById('emailButton'),
+  linkButton: document.getElementById('linkButton'),
   statusPill: document.getElementById('statusPill'),
   walletAddress: document.getElementById('walletAddress'),
   networkName: document.getElementById('networkName'),
@@ -75,6 +78,7 @@ const ui = {
   trendPill: document.getElementById('trendPill'),
   lastSnapshot: document.getElementById('lastSnapshot'),
   snapshotNote: document.getElementById('snapshotNote'),
+  linkNote: document.getElementById('linkNote'),
   trendSummary: document.getElementById('trendSummary'),
   connectionsList: document.getElementById('connectionsList'),
   recurringList: document.getElementById('recurringList'),
@@ -89,7 +93,16 @@ const ui = {
   scoreActivity: document.getElementById('scoreActivity'),
   scoreExposure: document.getElementById('scoreExposure'),
   scoreConsistency: document.getElementById('scoreConsistency'),
-  suggestions: document.getElementById('suggestionsList')
+  suggestions: document.getElementById('suggestionsList'),
+  // Changes overlay
+  changesOverlay: document.getElementById('changesOverlay'),
+  closeChanges: document.getElementById('closeChanges'),
+  changesTitle: document.getElementById('changesTitle'),
+  changesSubtitle: document.getElementById('changesSubtitle'),
+  changesConnections: document.getElementById('changesConnections'),
+  changesActivity: document.getElementById('changesActivity'),
+  changesExposure: document.getElementById('changesExposure'),
+  changesConsistency: document.getElementById('changesConsistency')
 };
 
 let provider;
@@ -97,6 +110,7 @@ let signer;
 let currentAccount;
 let currentNetwork;
 let settings = loadSettings();
+let latestSnapshot = null;
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -110,6 +124,13 @@ function shorten(addr) {
 function formatDate(ts) {
   const d = new Date(ts);
   return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function formatMonthKey(ts) {
+  const d = new Date(ts);
+  const y = d.getUTCFullYear();
+  const m = `${d.getUTCMonth() + 1}`.padStart(2, '0');
+  return `${y}-${m}`;
 }
 
 function formatAmount(raw, decimals, symbol) {
@@ -157,7 +178,9 @@ function loadHistory() {
 }
 
 function historyForWallet(wallet) {
-  return loadHistory().filter((s) => s.wallet === wallet);
+  if (!wallet) return [];
+  const target = wallet.toLowerCase();
+  return loadHistory().filter((s) => (s.wallet || '').toLowerCase() === target);
 }
 
 function saveSnapshot(snapshot) {
@@ -578,6 +601,123 @@ function renderSnapshot(snapshot, previous) {
   renderRecurring(snapshot.recurring);
   renderHistory(historyForWallet(snapshot.wallet), snapshot.wallet);
   renderSuggestions(buildSuggestions(snapshot));
+  latestSnapshot = snapshot;
+}
+
+function deriveChanges(snapshot, previous) {
+  const changes = { connections: [], activity: [], exposure: [], consistency: [] };
+  const delta = previous ? snapshot.overall - previous.overall : null;
+
+  if (!previous) {
+    changes.connections.push('Baseline established — first snapshot.');
+    changes.activity.push('Baseline established — first snapshot.');
+    changes.exposure.push('Baseline established — first snapshot.');
+    changes.consistency.push('Baseline established — first snapshot.');
+    return { delta, changes };
+  }
+
+  const newConnections = snapshot.connections.length - previous.connections.length;
+  const newUnlimited = snapshot.connections.filter((c) => c.unlimited).length - previous.connections.filter((c) => c.unlimited).length;
+  if (newConnections > 0) changes.connections.push(`New connections: ${newConnections}.`);
+  if (newConnections < 0) changes.connections.push(`Connections reduced by ${Math.abs(newConnections)}.`);
+  if (newUnlimited > 0) changes.connections.push(`Unlimited connections increased by ${newUnlimited}.`);
+  if (!changes.connections.length) changes.connections.push('Connections remained steady.');
+
+  const newRecurring = snapshot.recurring.length - previous.recurring.length;
+  if (newRecurring > 0) changes.activity.push(`Recurring activity detected (${snapshot.recurring.length}).`);
+  else changes.activity.push('No new recurring activity noted.');
+
+  const assetsNow = snapshot.exposures.filter((x) => x.normalized > 0).length;
+  const assetsPrev = previous.exposures ? previous.exposures.filter((x) => x.normalized > 0).length : 0;
+  if (assetsNow > assetsPrev) changes.exposure.push('Holdings are slightly more diverse.');
+  if (assetsNow < assetsPrev) changes.exposure.push('Holdings are more concentrated than before.');
+  if (!changes.exposure.length) changes.exposure.push('Exposure is similar to last snapshot.');
+
+  if (delta !== null) {
+    if (Math.abs(delta) < 1) changes.consistency.push('Pulse is steady month over month.');
+    else if (delta < 0) changes.consistency.push(`Pulse softened by ${Math.abs(delta).toFixed(1)} vs last month.`);
+    else changes.consistency.push(`Pulse improved by ${delta.toFixed(1)} vs last month.`);
+  }
+
+  return { delta, changes };
+}
+
+function renderChangeList(node, items, emptyText) {
+  if (!node) return;
+  if (!items || !items.length) {
+    node.classList.add('empty');
+    node.textContent = emptyText;
+    return;
+  }
+  node.classList.remove('empty');
+  node.innerHTML = '';
+  items.forEach((item) => {
+    const row = document.createElement('div');
+    row.className = 'list-item';
+    row.innerHTML = `<div class="list-title">${item}</div>`;
+    node.appendChild(row);
+  });
+}
+
+function openChangesView(snapshot, previous) {
+  if (!snapshot) {
+    ui.linkNote.textContent = 'Run a snapshot first.';
+    return;
+  }
+  const { delta, changes } = deriveChanges(snapshot, previous);
+  ui.changesTitle.textContent = `Pulse ${snapshot.overall ?? '--'}`;
+  ui.changesSubtitle.textContent = `Compared to ${previous ? formatDate(previous.timestamp) : 'baseline'}.`;
+
+  renderChangeList(ui.changesConnections, changes.connections, 'No changes noted.');
+  renderChangeList(ui.changesActivity, changes.activity, 'No changes noted.');
+  renderChangeList(ui.changesExposure, changes.exposure, 'No changes noted.');
+  renderChangeList(ui.changesConsistency, changes.consistency, 'No changes noted.');
+
+  ui.changesOverlay.classList.remove('hidden');
+}
+
+function hideChangesView() {
+  ui.changesOverlay.classList.add('hidden');
+}
+
+function buildDeepLink(snapshot) {
+  const month = formatMonthKey(snapshot.timestamp);
+  const wallet = snapshot.wallet || 'demo';
+  return `${window.location.origin}${window.location.pathname}#changes-${wallet}-${month}`;
+}
+
+function buildEmailContent(snapshot, previous) {
+  const { delta, changes } = deriveChanges(snapshot, previous);
+  const subject = 'Your Pulse check-in';
+  const deltaText = delta === null ? 'Baseline established this month.' : delta === 0 ? 'Pulse is stable.' : `Pulse ${delta > 0 ? 'improved' : 'softened'} by ${Math.abs(delta).toFixed(1)}.`;
+  const link = buildDeepLink(snapshot);
+
+  const lines = [];
+  lines.push(`Pulse: ${snapshot.overall ?? '--'}`);
+  lines.push(deltaText);
+  lines.push('');
+  lines.push('What changed');
+  changes.connections.forEach((c) => lines.push(`• ${c}`));
+  if (changes.activity.length) changes.activity.forEach((c) => lines.push(`• ${c}`));
+  lines.push('');
+  lines.push('View changes:');
+  lines.push(link);
+
+  return { subject, body: lines.join('\n') };
+}
+
+function handleDeepLink() {
+  const hash = window.location.hash || '';
+  const match = hash.match(/#changes-([0-9a-zA-ZxX]+)-([0-9]{4}-[0-9]{2})/);
+  if (!match) return;
+  const wallet = match[1];
+  const month = match[2];
+  const history = historyForWallet(wallet);
+  const target = history.find((s) => formatMonthKey(s.timestamp) === month) || history[0];
+  if (target) {
+    const prev = history.find((s) => new Date(s.timestamp) < new Date(target.timestamp));
+    openChangesView(target, prev);
+  }
 }
 
 async function runSnapshot(trigger = 'manual') {
@@ -658,6 +798,53 @@ function initUI() {
 
   ui.snapshotButton.addEventListener('click', () => runSnapshot('manual'));
 
+  if (ui.changesButton) {
+    ui.changesButton.addEventListener('click', () => {
+      const history = historyForWallet(currentAccount || (latestSnapshot && latestSnapshot.wallet));
+      const target = latestSnapshot || history[0];
+      openChangesView(target, history[1]);
+    });
+  }
+
+  if (ui.emailButton) {
+    ui.emailButton.addEventListener('click', () => {
+      const history = historyForWallet(currentAccount || (latestSnapshot && latestSnapshot.wallet));
+      const target = latestSnapshot || history[0];
+      const prev = history[1];
+      if (!target) {
+        ui.linkNote.textContent = 'Run a snapshot first.';
+        return;
+      }
+      const email = buildEmailContent(target, prev);
+      const mailto = `mailto:?subject=${encodeURIComponent(email.subject)}&body=${encodeURIComponent(email.body)}`;
+      window.open(mailto, '_blank');
+      ui.linkNote.textContent = 'Draft email opened in your client.';
+    });
+  }
+
+  if (ui.linkButton) {
+    ui.linkButton.addEventListener('click', () => {
+      const history = historyForWallet(currentAccount || (latestSnapshot && latestSnapshot.wallet));
+      const target = latestSnapshot || history[0];
+      if (!target) {
+        ui.linkNote.textContent = 'Run a snapshot first.';
+        return;
+      }
+      const link = buildDeepLink(target);
+      navigator.clipboard?.writeText(link);
+      ui.linkNote.textContent = 'Deep link copied.';
+    });
+  }
+
+  if (ui.closeChanges) {
+    ui.closeChanges.addEventListener('click', hideChangesView);
+  }
+  if (ui.changesOverlay) {
+    ui.changesOverlay.addEventListener('click', (e) => {
+      if (e.target === ui.changesOverlay || e.target.classList.contains('overlay-backdrop')) hideChangesView();
+    });
+  }
+
   if (ui.clearHistory) {
     ui.clearHistory.addEventListener('click', () => {
       localStorage.removeItem(STORAGE_KEY);
@@ -671,6 +858,9 @@ function initUI() {
   if (existing.length) {
     renderSnapshot(existing[0], existing[1]);
   }
+
+  handleDeepLink();
+  window.addEventListener('hashchange', handleDeepLink);
 }
 
 initUI();

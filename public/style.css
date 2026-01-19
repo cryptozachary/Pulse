@@ -146,6 +146,7 @@ button.small { font-size: 12px; padding: 8px 10px; }
 }
 .radio input { accent-color: var(--accent); }
 .inline-note { margin-top: 10px; color: var(--muted); font-size: 13px; }
+.cta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
 .section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .badge { background: var(--accent-soft); color: var(--accent); padding: 8px 12px; border-radius: 10px; font-weight: 700; font-size: 13px; }
@@ -187,6 +188,31 @@ button.small { font-size: 12px; padding: 8px 10px; }
 .history-meta { display: flex; gap: 10px; color: var(--muted); font-size: 13px; }
 
 .breakdown { margin-top: 16px; }
+
+.overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; }
+.overlay.hidden { display: none; }
+.overlay-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.3); backdrop-filter: blur(4px); }
+.overlay-card {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  width: min(800px, 92vw);
+  max-height: 80vh;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
+}
+.overlay-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 18px;
+  border-bottom: 1px solid var(--border);
+  background: #f9fbff;
+}
+.overlay-title { font-size: 22px; font-weight: 700; margin-top: 6px; }
+.overlay-body { padding: 18px; overflow-y: auto; max-height: 70vh; display: grid; gap: 16px; }
+.changes-group .group-title { font-weight: 700; margin-bottom: 6px; }
+.overlay .list-item { grid-template-columns: 1fr; align-items: flex-start; }
 
 @media (max-width: 960px) {
   .hero { grid-template-columns: 1fr; }
