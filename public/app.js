@@ -1,8 +1,10 @@
-// public/app.js
+﻿// public/app.js
 import { ethers } from 'https://cdn.jsdelivr.net/npm/ethers@6.14.3/+esm';
 
 const STORAGE_KEY = 'pulse_snapshots_v1';
 const SETTINGS_KEY = 'pulse_settings_v1';
+const PLAN_KEY = 'pulse_plan_v1';
+const API_BASE = window.PULSE_API_URL || '';
 const TRANSFER_TOPIC = ethers.id('Transfer(address,address,uint256)');
 
 // Curated watchlist for live lookups. Fallback to demo data on unsupported chains.
@@ -44,7 +46,7 @@ const WATCHLIST = {
     nativeSymbol: 'ETH',
     tokens: [
       { symbol: 'ETH', address: ethers.ZeroAddress, decimals: 18, native: true },
-      { symbol: 'USDC', address: '0xff970A61A04b1cA14834A43f5dE4533eBDDB5CC8', decimals: 6 },
+      { symbol: 'USDC', address: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', decimals: 6 },
       { symbol: 'USDT', address: '0xfd086bc7CD5C481DCC9C85ebE478A1C0b69FCbb9', decimals: 6 },
       { symbol: 'DAI', address: '0xda10009cbd5d07dd0cecc66161fc93d7c9000da1', decimals: 18 },
       { symbol: 'WETH', address: '0x82af49447d8a07e3bd95bd0d56f35241523fbab1', decimals: 18 }
@@ -52,6 +54,48 @@ const WATCHLIST = {
     spenders: [
       { label: 'Uniswap V3', address: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45' },
       { label: 'GMX', address: '0x489ee077994b6658eafa855c308275ead8097c4a' },
+      { label: '1inch Router', address: '0x1111111254EEB25477B68fb85Ed929f73A960582' }
+    ]
+  },
+  10: {
+    name: 'Optimism',
+    nativeSymbol: 'ETH',
+    tokens: [
+      { symbol: 'ETH', address: ethers.ZeroAddress, decimals: 18, native: true },
+      { symbol: 'USDC', address: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85', decimals: 6 },
+      { symbol: 'USDT', address: '0x94b008aA00579c1307B0EF2c499aD98a8ce58e58', decimals: 6 },
+      { symbol: 'DAI', address: '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1', decimals: 18 },
+      { symbol: 'WETH', address: '0x4200000000000000000000000000000000000006', decimals: 18 }
+    ],
+    spenders: [
+      { label: 'Uniswap V3', address: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45' },
+      { label: 'Aave V3', address: '0x794a61358D6845594F94dc1DB02A252b5b4814aD' },
+      { label: '1inch Router', address: '0x1111111254EEB25477B68fb85Ed929f73A960582' }
+    ]
+  },
+  324: {
+    name: 'zkSync Era',
+    nativeSymbol: 'ETH',
+    tokens: [
+      { symbol: 'ETH', address: ethers.ZeroAddress, decimals: 18, native: true },
+      { symbol: 'WETH', address: '0x5AEa5775959fBC2557Cc8789bC1bf90A239D9a91', decimals: 18 }
+    ],
+    spenders: [
+      { label: '1inch Router', address: '0x1111111254EEB25477B68fb85Ed929f73A960582' }
+    ]
+  },
+  8453: {
+    name: 'Base',
+    nativeSymbol: 'ETH',
+    tokens: [
+      { symbol: 'ETH', address: ethers.ZeroAddress, decimals: 18, native: true },
+      { symbol: 'USDC', address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', decimals: 6 },
+      { symbol: 'DAI', address: '0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb', decimals: 18 },
+      { symbol: 'WETH', address: '0x4200000000000000000000000000000000000006', decimals: 18 }
+    ],
+    spenders: [
+      { label: 'Uniswap V3', address: '0x2626664c2603336E57B271c5C0b26F421741e481' },
+      { label: 'Aerodrome', address: '0xBA77Ef812FAAD1361794dc9c09e1afc70d17BcB1' },
       { label: '1inch Router', address: '0x1111111254EEB25477B68fb85Ed929f73A960582' }
     ]
   }
@@ -70,9 +114,18 @@ const ui = {
   changesButton: document.getElementById('changesButton'),
   emailButton: document.getElementById('emailButton'),
   linkButton: document.getElementById('linkButton'),
+  shareCardButton: document.getElementById('shareCardButton'),
+  shareFrameButton: document.getElementById('shareFrameButton'),
+  upgradeButton: document.getElementById('upgradeButton'),
+  managePlanButton: document.getElementById('managePlanButton'),
+  emailInput: document.getElementById('emailInput'),
+  saveEmailButton: document.getElementById('saveEmailButton'),
+  remindersToggle: document.getElementById('remindersToggle'),
+  emailStatus: document.getElementById('emailStatus'),
   statusPill: document.getElementById('statusPill'),
   walletAddress: document.getElementById('walletAddress'),
   networkName: document.getElementById('networkName'),
+  planPill: document.getElementById('planPill'),
   pulseScore: document.getElementById('pulseScore'),
   pulseTrend: document.getElementById('pulseTrend'),
   trendPill: document.getElementById('trendPill'),
@@ -85,6 +138,10 @@ const ui = {
   historyList: document.getElementById('historyList'),
   revokeLink: document.getElementById('revokeLink'),
   clearHistory: document.getElementById('clearHistory'),
+  narrativeBadge: document.getElementById('narrativeBadge'),
+  narrativeText: document.getElementById('narrativeText'),
+  deepDiveBadge: document.getElementById('deepDiveBadge'),
+  deepDiveList: document.getElementById('deepDiveList'),
   descConnections: document.getElementById('descConnections'),
   descActivity: document.getElementById('descActivity'),
   descExposure: document.getElementById('descExposure'),
@@ -94,6 +151,16 @@ const ui = {
   scoreExposure: document.getElementById('scoreExposure'),
   scoreConsistency: document.getElementById('scoreConsistency'),
   suggestions: document.getElementById('suggestionsList'),
+  simulationSummary: document.getElementById('simulationSummary'),
+  simulatedScore: document.getElementById('simulatedScore'),
+  watchlistList: document.getElementById('watchlistList'),
+  watchlistBadge: document.getElementById('watchlistBadge'),
+  watchlistAddressInput: document.getElementById('watchlistAddressInput'),
+  watchlistLabelInput: document.getElementById('watchlistLabelInput'),
+  watchlistAddButton: document.getElementById('watchlistAddButton'),
+  watchlistNote: document.getElementById('watchlistNote'),
+  alertsToggle: document.getElementById('alertsToggle'),
+  alertsStatus: document.getElementById('alertsStatus'),
   // Changes overlay
   changesOverlay: document.getElementById('changesOverlay'),
   closeChanges: document.getElementById('closeChanges'),
@@ -111,6 +178,10 @@ let currentAccount;
 let currentNetwork;
 let settings = loadSettings();
 let latestSnapshot = null;
+let plan = loadPlan();
+let apiAvailable = false;
+let authenticatedWallet = null;
+let currentWalletProfile = null;
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -140,6 +211,49 @@ function formatAmount(raw, decimals, symbol) {
   return `${value.toFixed(value < 10 ? 2 : 1)} ${symbol}`;
 }
 
+function setWalletAddressDisplay(address) {
+  if (!ui.walletAddress) return;
+  if (!address) {
+    ui.walletAddress.textContent = 'Not connected';
+    ui.walletAddress.removeAttribute('title');
+    ui.walletAddress.classList.remove('copyable');
+    ui.walletAddress.dataset.address = '';
+    return;
+  }
+  ui.walletAddress.textContent = shorten(address);
+  ui.walletAddress.title = `${address}\nClick to copy`;
+  ui.walletAddress.classList.add('copyable');
+  ui.walletAddress.dataset.address = address;
+}
+
+async function copyWalletAddress() {
+  const address = ui.walletAddress && ui.walletAddress.dataset.address;
+  if (!address) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(address);
+    } else {
+      const tmp = document.createElement('textarea');
+      tmp.value = address;
+      tmp.style.position = 'fixed';
+      tmp.style.opacity = '0';
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand('copy');
+      document.body.removeChild(tmp);
+    }
+    const original = ui.walletAddress.textContent;
+    ui.walletAddress.textContent = 'Copied';
+    ui.walletAddress.classList.add('copied');
+    setTimeout(() => {
+      ui.walletAddress.textContent = original;
+      ui.walletAddress.classList.remove('copied');
+    }, 1100);
+  } catch (err) {
+    console.warn('copy failed', err);
+  }
+}
+
 function setStatus(text, tone = 'info') {
   const toneMap = {
     info: { bg: 'var(--accent-soft)', fg: 'var(--accent)' },
@@ -159,6 +273,181 @@ function loadSettings() {
   } catch (e) {
     console.warn('Unable to load settings', e);
     return { frequency: 'monthly' };
+  }
+}
+
+function loadPlan() {
+  try {
+    return localStorage.getItem(PLAN_KEY) || 'free';
+  } catch {
+    return 'free';
+  }
+}
+
+function savePlan(value) {
+  plan = value;
+  localStorage.setItem(PLAN_KEY, plan);
+  updatePlanUI();
+}
+
+function isPro() {
+  return plan === 'pro';
+}
+
+function updatePlanUI() {
+  if (ui.planPill) ui.planPill.textContent = plan === 'pro' ? 'Pro' : 'Free';
+  if (ui.upgradeButton) {
+    ui.upgradeButton.textContent = 'Upgrade to Pro';
+    ui.upgradeButton.style.display = plan === 'pro' ? 'none' : 'inline-flex';
+  }
+  if (ui.managePlanButton) {
+    ui.managePlanButton.style.display = plan === 'pro' ? 'inline-flex' : 'none';
+  }
+  if (ui.narrativeBadge) ui.narrativeBadge.textContent = plan === 'pro' ? 'Pro' : 'Free';
+  if (ui.deepDiveBadge) ui.deepDiveBadge.textContent = plan === 'pro' ? 'Pro' : 'Free';
+}
+
+async function fetchJSON(url, opts = {}) {
+  const res = await fetch(url, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(opts.headers || {})
+    },
+    credentials: 'include'
+  });
+  if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+  return res.json();
+}
+
+function replaceHistoryForWallet(wallet, snapshots) {
+  const history = loadHistory().filter((s) => (s.wallet || '').toLowerCase() !== (wallet || '').toLowerCase());
+  const combined = [...snapshots, ...history].slice(0, 80);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(combined));
+}
+
+async function syncProfile(wallet) {
+  try {
+    const profile = await fetchJSON(`${API_BASE}/api/wallet/${wallet}/profile`);
+    if (profile.wallet) {
+      currentWalletProfile = profile.wallet;
+      if (profile.wallet.plan) savePlan(profile.wallet.plan);
+      if (profile.wallet.settings) {
+        saveSettings({ frequency: profile.wallet.settings.snapshotFrequency });
+        updateFrequencyRadios();
+      }
+      renderAccountControls(profile.wallet);
+      if (ui.alertsToggle) {
+        ui.alertsToggle.checked = Boolean(profile.wallet.alertsEnabled);
+        ui.alertsToggle.disabled = profile.wallet.plan !== 'pro';
+      }
+    }
+    await refreshWatchlist(wallet);
+    const remote = await fetchJSON(`${API_BASE}/api/wallet/${wallet}/snapshots`);
+    if (remote.snapshots) {
+      replaceHistoryForWallet(wallet, remote.snapshots);
+      if (remote.snapshots.length) {
+        renderSnapshot(remote.snapshots[0], remote.snapshots[1]);
+      }
+    }
+    apiAvailable = true;
+  } catch (e) {
+    console.warn('API sync skipped', e.message);
+    apiAvailable = false;
+  }
+}
+
+function renderAccountControls(wallet) {
+  if (!ui.emailStatus || !ui.emailInput || !ui.remindersToggle) return;
+
+  if (!wallet) {
+    ui.emailInput.value = '';
+    ui.emailInput.disabled = true;
+    ui.remindersToggle.checked = false;
+    ui.remindersToggle.disabled = true;
+    if (ui.saveEmailButton) ui.saveEmailButton.disabled = true;
+    ui.emailStatus.textContent = currentAccount
+      ? 'Backend sync unavailable. Email reminders are not configured.'
+      : 'Connect a wallet to manage reminders.';
+    return;
+  }
+
+  ui.emailInput.disabled = false;
+  if (ui.saveEmailButton) ui.saveEmailButton.disabled = false;
+  ui.emailInput.value = wallet.emailPending || wallet.email || '';
+  ui.remindersToggle.checked = Boolean(wallet.settings && wallet.settings.emailEnabled && wallet.email);
+  ui.remindersToggle.disabled = !wallet.email;
+
+  if (wallet.email) {
+    ui.emailStatus.textContent = wallet.emailVerifiedAt
+      ? `Verified email: ${wallet.email}`
+      : `Email on file: ${wallet.email}`;
+  } else if (wallet.emailPending) {
+    ui.emailStatus.textContent = `Confirmation sent to ${wallet.emailPending}. Open the link in that email to finish setup.`;
+  } else {
+    ui.emailStatus.textContent = 'Add an email to receive monthly reminders.';
+  }
+}
+
+async function refreshEntitlementRemote(wallet) {
+  if (!wallet) return null;
+  const result = await fetchJSON(`${API_BASE}/api/wallet/${wallet}/entitlements/refresh`, {
+    method: 'POST',
+    body: JSON.stringify({})
+  });
+  if (result.wallet) {
+    currentWalletProfile = result.wallet;
+    savePlan(result.wallet.plan || 'free');
+    renderAccountControls(result.wallet);
+  }
+  return result.wallet || null;
+}
+
+async function requestReminderEmail(wallet) {
+  const email = ui.emailInput.value.trim();
+  if (!email) {
+    ui.emailStatus.textContent = 'Enter an email address first.';
+    return;
+  }
+  await fetchJSON(`${API_BASE}/auth/request`, {
+    method: 'POST',
+    body: JSON.stringify({ email })
+  });
+  currentWalletProfile = {
+    ...(currentWalletProfile || {}),
+    walletId: wallet,
+    emailPending: email,
+    email: currentWalletProfile ? currentWalletProfile.email : null,
+    settings: currentWalletProfile ? currentWalletProfile.settings : { snapshotFrequency: settings.frequency, emailEnabled: false }
+  };
+  renderAccountControls(currentWalletProfile);
+  ui.emailStatus.textContent = `Confirmation sent to ${email}.`;
+}
+
+async function authenticateWalletSession() {
+  if (!currentAccount || !signer) return false;
+  if (authenticatedWallet === currentAccount) return true;
+
+  try {
+    const challenge = await fetchJSON(`${API_BASE}/auth/wallet/challenge`, {
+      method: 'POST',
+      body: JSON.stringify({ wallet: currentAccount })
+    });
+    const signature = await signer.signMessage(challenge.message);
+    const result = await fetchJSON(`${API_BASE}/auth/wallet/verify`, {
+      method: 'POST',
+      body: JSON.stringify({
+        wallet: currentAccount,
+        nonce: challenge.nonce,
+        signature
+      })
+    });
+    authenticatedWallet = result.wallet;
+    return true;
+  } catch (e) {
+    console.warn('wallet auth skipped', e.message);
+    authenticatedWallet = null;
+    return false;
   }
 }
 
@@ -189,6 +478,18 @@ function saveSnapshot(snapshot) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(next.slice(0, 30)));
 }
 
+async function saveSnapshotRemote(wallet, snapshot) {
+  if (!apiAvailable || !wallet) return;
+  try {
+    await fetchJSON(`${API_BASE}/api/wallet/${wallet}/snapshots`, {
+      method: 'POST',
+      body: JSON.stringify(snapshot)
+    });
+  } catch (e) {
+    console.warn('saveSnapshotRemote failed', e.message);
+  }
+}
+
 function isOlderThan(timestamp, days) {
   if (!timestamp) return true;
   const diff = Date.now() - new Date(timestamp).getTime();
@@ -202,7 +503,39 @@ function updateFrequencyRadios() {
   });
 }
 
+async function persistSettingsRemote(wallet, payload) {
+  if (!apiAvailable || !wallet) return;
+  try {
+    const result = await fetchJSON(`${API_BASE}/api/wallet/${wallet}/settings`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+    if (currentWalletProfile && result.settings) {
+      currentWalletProfile = {
+        ...currentWalletProfile,
+        settings: {
+          ...(currentWalletProfile.settings || {}),
+          ...result.settings
+        }
+      };
+      renderAccountControls(currentWalletProfile);
+    }
+  } catch (e) {
+    console.warn('persistSettingsRemote failed', e.message);
+  }
+}
+
 async function ensureWallet() {
+  if (provider && signer && currentAccount && currentNetwork) {
+    if (!authenticatedWallet) {
+      const authed = await authenticateWalletSession();
+      if (authed) {
+        await syncProfile(currentAccount);
+      }
+    }
+    return true;
+  }
+
   if (!window.ethereum) {
     setStatus('Wallet not found', 'warn');
     ui.snapshotNote.textContent = 'Connect a wallet to run live snapshots. Demo data will be used otherwise.';
@@ -216,12 +549,20 @@ async function ensureWallet() {
     currentAccount = ethers.getAddress(accounts[0]);
     currentNetwork = await provider.getNetwork();
 
-    ui.walletAddress.textContent = shorten(currentAccount);
+    setWalletAddressDisplay(currentAccount);
     ui.networkName.textContent = `${currentNetwork.name} (${Number(currentNetwork.chainId)})`;
     setStatus('Connected', 'good');
 
     if (ui.revokeLink) {
       ui.revokeLink.href = `https://revoke.cash/address/${currentAccount}?chainId=${Number(currentNetwork.chainId)}`;
+    }
+    const authed = await authenticateWalletSession();
+    if (authed) {
+      await syncProfile(currentAccount);
+      await persistSettingsRemote(currentAccount, { preferredChainId: Number(currentNetwork.chainId) });
+    } else {
+      apiAvailable = false;
+      renderAccountControls(null);
     }
     return true;
   } catch (err) {
@@ -262,8 +603,13 @@ function describeConsistency(score, delta) {
 
 function computeScores({ allowances, exposures, recurring, previous }) {
   const activeAllowances = allowances.length;
-  const unlimited = allowances.filter((a) => a.unlimited).length;
-  let connectionsScore = clamp(100 - activeAllowances * 4 - unlimited * 8, 45, 100);
+  const nftApprovals = allowances.filter((a) => a.kind === 'nft').length;
+  const erc20Unlimited = allowances.filter((a) => a.kind !== 'nft' && a.unlimited).length;
+  let connectionsScore = clamp(
+    100 - activeAllowances * 4 - erc20Unlimited * 8 - nftApprovals * 14,
+    45,
+    100
+  );
   if (!activeAllowances) connectionsScore = 96;
 
   const recurringPenalty = recurring.length ? Math.min(15 + recurring.length * 8, 35) : 0;
@@ -427,12 +773,16 @@ async function detectRecurring(spec, owner) {
       }
       const recurringAmounts = Object.entries(buckets).filter(([, count]) => count >= 3);
       for (const [rounded, count] of recurringAmounts) {
+        const confidence = clamp(0.5 + count * 0.08, 0.5, 0.95);
+        const classification = confidence > 0.8 ? 'stable' : confidence > 0.65 ? 'worth_reviewing' : 'emerging_pattern';
         findings.push({
           token: token.symbol,
           label: `${token.symbol} outflow`,
           count,
           displayAmount: `${rounded} ${token.symbol}`,
-          confidence: clamp(0.5 + count * 0.08, 0.5, 0.95)
+          confidence,
+          durationMonths: 1,
+          classification
         });
       }
     } catch (e) {
@@ -459,7 +809,7 @@ function buildDemoSnapshot(wallet, networkName = 'Demo') {
       { token: 'USDC', spender: '1inch', spenderAddress: '0x111...0582', amount: ethers.parseUnits('99999999', 6).toString(), decimals: 6, unlimited: true }
     ],
     recurring: [
-      { token: 'USDC', label: 'Weekly subscription', displayAmount: '6.20 USDC', count: 4, confidence: 0.82 }
+      { token: 'USDC', label: 'Weekly subscription', displayAmount: '6.20 USDC', count: 4, confidence: 0.82, durationMonths: 1, classification: 'stable' }
     ],
     exposures: [
       { token: 'ETH', symbol: 'ETH', amount: ethers.parseUnits('1.8', 18).toString(), decimals: 18, normalized: 1.8, native: true },
@@ -468,31 +818,261 @@ function buildDemoSnapshot(wallet, networkName = 'Demo') {
   };
 }
 
+const simulation = {
+  cleared: new Set(), // keys of rows user wants to simulate revoking
+  key(c) {
+    return `${c.kind || 'erc20'}:${(c.tokenAddress || '').toLowerCase()}:${(c.spenderAddress || '').toLowerCase()}`;
+  }
+};
+
 function renderConnections(connections) {
   if (!connections.length) {
     ui.connectionsList.classList.add('empty');
     ui.connectionsList.textContent = 'No active connections detected.';
+    simulation.cleared.clear();
+    updateSimulation(connections);
     return;
   }
   ui.connectionsList.classList.remove('empty');
   ui.connectionsList.innerHTML = '';
+
   connections.forEach((c) => {
+    const key = simulation.key(c);
+    const row = document.createElement('div');
+    row.className = 'list-item';
+    if (simulation.cleared.has(key)) row.classList.add('cleared');
+
+    const leftWrap = document.createElement('div');
+    leftWrap.className = 'connection-left';
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'simulate-check';
+    checkbox.title = 'Simulate revoking this approval';
+    checkbox.checked = simulation.cleared.has(key);
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) simulation.cleared.add(key);
+      else simulation.cleared.delete(key);
+      row.classList.toggle('cleared', checkbox.checked);
+      updateSimulation(connections);
+    });
+
+    const kindLabel = c.kind === 'nft' ? 'NFT' : 'ERC-20';
+    const title = document.createElement('div');
+    title.innerHTML =
+      `<div class="list-title">${escapeHtml(c.spender)}</div>` +
+      `<div class="list-sub">${escapeHtml(c.token)} · ${kindLabel}</div>`;
+
+    leftWrap.appendChild(checkbox);
+    leftWrap.appendChild(title);
+
+    const allowance = document.createElement('div');
+    if (c.kind === 'nft') {
+      allowance.innerHTML = `<div class="list-title">All items</div><div class="list-sub">setApprovalForAll</div>`;
+    } else {
+      const display = c.unlimited ? 'Unlimited' : formatAmount(BigInt(c.amount), c.decimals, c.token);
+      allowance.innerHTML = `<div class="list-title">${escapeHtml(display)}</div><div class="list-sub">Allowance</div>`;
+    }
+
+    const actionWrap = document.createElement('div');
+    actionWrap.className = 'connection-actions';
+    const tone = c.kind === 'nft' ? 'danger' : c.unlimited ? 'danger' : 'warn';
+    const tagLabel = c.kind === 'nft' ? 'All items' : c.unlimited ? 'Unlimited' : 'Active';
+    const tag = document.createElement('span');
+    tag.className = `tag ${tone}`;
+    tag.textContent = tagLabel;
+    actionWrap.appendChild(tag);
+
+    const revokeBtn = document.createElement('button');
+    revokeBtn.className = 'ghost small revoke-btn';
+    revokeBtn.textContent = 'Revoke';
+    revokeBtn.addEventListener('click', () => revokeConnection(c, revokeBtn));
+    actionWrap.appendChild(revokeBtn);
+
+    row.appendChild(leftWrap);
+    row.appendChild(allowance);
+    row.appendChild(actionWrap);
+    ui.connectionsList.appendChild(row);
+  });
+
+  updateSimulation(connections);
+}
+
+function updateSimulation(connections) {
+  if (!ui.simulationSummary || !ui.simulatedScore) return;
+  if (!latestSnapshot || !connections.length || simulation.cleared.size === 0) {
+    ui.simulationSummary.style.display = 'none';
+    return;
+  }
+  const remaining = connections.filter((c) => !simulation.cleared.has(simulation.key(c)));
+  const previousHistory = historyForWallet(latestSnapshot.wallet)[1] || null;
+  const categories = computeScores({
+    allowances: remaining,
+    exposures: latestSnapshot.exposures,
+    recurring: latestSnapshot.recurring,
+    previous: previousHistory
+  });
+  const overall = Math.round(
+    (categories.connections + categories.activity + categories.exposure + categories.consistency) / 4
+  );
+  const delta = overall - latestSnapshot.overall;
+  const direction = delta > 0 ? `+${delta}` : `${delta}`;
+  ui.simulatedScore.textContent = `${overall} (${direction})`;
+  ui.simulationSummary.style.display = 'block';
+}
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+let currentWatchlist = [];
+
+async function refreshWatchlist(wallet) {
+  if (!wallet || !apiAvailable) return;
+  try {
+    const result = await fetchJSON(`${API_BASE}/api/wallet/${wallet}/watchlist`);
+    currentWatchlist = result.watchlist || [];
+    renderWatchlist();
+  } catch (e) {
+    console.warn('watchlist fetch failed', e.message);
+  }
+}
+
+function renderWatchlist() {
+  if (!ui.watchlistList) return;
+  const limit = isPro() ? 10 : 1;
+  if (ui.watchlistBadge) ui.watchlistBadge.textContent = `${currentWatchlist.length} / ${limit}`;
+  if (!currentWatchlist.length) {
+    ui.watchlistList.classList.add('empty');
+    ui.watchlistList.textContent = 'No watched wallets yet.';
+    return;
+  }
+  ui.watchlistList.classList.remove('empty');
+  ui.watchlistList.innerHTML = '';
+  currentWatchlist.forEach((entry) => {
     const row = document.createElement('div');
     row.className = 'list-item';
     const title = document.createElement('div');
-    title.innerHTML = `<div class="list-title">${c.spender}</div><div class="list-sub">${c.token}</div>`;
-    const allowance = document.createElement('div');
-    const unlimited = c.unlimited ? 'Unlimited' : formatAmount(BigInt(c.amount), c.decimals, c.token);
-    allowance.innerHTML = `<div class="list-title">${unlimited}</div><div class="list-sub">Allowance</div>`;
-    const tag = document.createElement('div');
-    const tone = c.unlimited ? 'danger' : 'warn';
-    tag.innerHTML = `<span class="tag ${tone}">${c.unlimited ? 'Unlimited' : 'Active'}</span>`;
-
+    title.innerHTML = `<div class="list-title">${escapeHtml(entry.label || shorten(entry.address))}</div><div class="list-sub">${escapeHtml(shorten(entry.address))}</div>`;
+    const actions = document.createElement('div');
+    const removeBtn = document.createElement('button');
+    removeBtn.className = 'ghost small';
+    removeBtn.textContent = 'Remove';
+    removeBtn.addEventListener('click', () => removeWatchedWallet(entry.address));
+    actions.appendChild(removeBtn);
     row.appendChild(title);
-    row.appendChild(allowance);
-    row.appendChild(tag);
-    ui.connectionsList.appendChild(row);
+    row.appendChild(actions);
+    ui.watchlistList.appendChild(row);
   });
+}
+
+async function addWatchedWallet() {
+  const wallet = currentAccount || (latestSnapshot && latestSnapshot.wallet);
+  if (!wallet || !apiAvailable) {
+    ui.watchlistNote.textContent = 'Connect a wallet first.';
+    return;
+  }
+  const address = (ui.watchlistAddressInput.value || '').trim();
+  const label = (ui.watchlistLabelInput.value || '').trim();
+  if (!address) {
+    ui.watchlistNote.textContent = 'Enter an address.';
+    return;
+  }
+  try {
+    const result = await fetchJSON(`${API_BASE}/api/wallet/${wallet}/watchlist`, {
+      method: 'POST',
+      body: JSON.stringify({ address, label })
+    });
+    currentWatchlist = result.watchlist || [];
+    ui.watchlistAddressInput.value = '';
+    ui.watchlistLabelInput.value = '';
+    ui.watchlistNote.textContent = '';
+    renderWatchlist();
+  } catch (e) {
+    ui.watchlistNote.textContent = e.message || 'Unable to add wallet.';
+  }
+}
+
+async function removeWatchedWallet(address) {
+  const wallet = currentAccount || (latestSnapshot && latestSnapshot.wallet);
+  if (!wallet) return;
+  try {
+    const result = await fetchJSON(`${API_BASE}/api/wallet/${wallet}/watchlist/${address}`, {
+      method: 'DELETE'
+    });
+    currentWatchlist = result.watchlist || [];
+    renderWatchlist();
+  } catch (e) {
+    ui.watchlistNote.textContent = e.message || 'Unable to remove.';
+  }
+}
+
+async function toggleAlerts(enabled) {
+  const wallet = currentAccount || (latestSnapshot && latestSnapshot.wallet);
+  if (!wallet) return;
+  try {
+    const result = await fetchJSON(`${API_BASE}/api/wallet/${wallet}/alerts`, {
+      method: 'PATCH',
+      body: JSON.stringify({ alertsEnabled: enabled })
+    });
+    ui.alertsStatus.textContent = result.alertsEnabled
+      ? 'Real-time alerts enabled. Pulse will email you on new unlimited approvals.'
+      : 'Alerts disabled.';
+  } catch (e) {
+    ui.alertsToggle.checked = !enabled;
+    ui.alertsStatus.textContent = e.message || 'Unable to toggle alerts.';
+  }
+}
+
+async function revokeConnection(connection, button) {
+  if (!currentAccount || !signer || !provider) {
+    ui.linkNote.textContent = 'Connect your wallet first.';
+    return;
+  }
+  const net = await provider.getNetwork();
+  if (Number(net.chainId) !== Number(connection.tokenAddress ? (currentNetwork.chainId) : net.chainId)) {
+    // no-op: placeholder for cross-chain guard
+  }
+  const expectedChain = latestSnapshot && latestSnapshot.chainId;
+  if (expectedChain && Number(net.chainId) !== Number(expectedChain)) {
+    ui.linkNote.textContent = `Switch your wallet to ${latestSnapshot.networkName} to revoke.`;
+    return;
+  }
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Signing…';
+  try {
+    let tx;
+    if (connection.kind === 'nft') {
+      const nft = new ethers.Contract(
+        connection.tokenAddress,
+        ['function setApprovalForAll(address operator,bool approved)'],
+        signer
+      );
+      tx = await nft.setApprovalForAll(connection.spenderAddress, false);
+    } else {
+      const erc20 = new ethers.Contract(
+        connection.tokenAddress,
+        ['function approve(address spender,uint256 amount) returns (bool)'],
+        signer
+      );
+      tx = await erc20.approve(connection.spenderAddress, 0n);
+    }
+    button.textContent = 'Broadcasting…';
+    await tx.wait();
+    button.textContent = 'Revoked';
+    ui.linkNote.textContent = `Revoked ${connection.spender} (${connection.token}).`;
+  } catch (err) {
+    console.warn('revoke failed', err);
+    button.disabled = false;
+    button.textContent = originalText;
+    ui.linkNote.textContent = (err && err.shortMessage) || err.message || 'Revoke failed.';
+  }
 }
 
 function renderRecurring(recurring) {
@@ -512,12 +1092,22 @@ function renderRecurring(recurring) {
     amt.innerHTML = `<div class="list-title">${r.displayAmount}</div><div class="list-sub">${r.count} occurrences</div>`;
     const tag = document.createElement('div');
     const tone = r.confidence > 0.8 ? 'warn' : 'good';
-    tag.innerHTML = `<span class="tag ${tone}">Confidence ${(r.confidence * 100).toFixed(0)}%</span>`;
+    const label = r.classification === 'stable' ? 'Stable pattern' : r.classification === 'worth_reviewing' ? 'Worth reviewing' : 'Emerging pattern';
+    const duration = r.durationMonths ? `${r.durationMonths} mo` : '';
+    tag.innerHTML = `<span class="tag ${tone}">${label}</span><div class="list-sub">Confidence ${(r.confidence * 100).toFixed(0)}% ${duration}</div>`;
     row.appendChild(title);
     row.appendChild(amt);
     row.appendChild(tag);
     ui.recurringList.appendChild(row);
   });
+}
+
+const FREE_HISTORY_MONTHS = 3;
+
+function filterHistoryForPlan(history) {
+  if (isPro()) return history;
+  const cutoff = Date.now() - FREE_HISTORY_MONTHS * 31 * 24 * 60 * 60 * 1000;
+  return history.filter((snap) => new Date(snap.timestamp).getTime() >= cutoff);
 }
 
 function renderHistory(history, wallet) {
@@ -526,9 +1116,10 @@ function renderHistory(history, wallet) {
     ui.historyList.textContent = 'No history yet.';
     return;
   }
+  const items = filterHistoryForPlan(history);
   ui.historyList.classList.remove('empty');
   ui.historyList.innerHTML = '';
-  history.slice(0, 8).forEach((snap, idx) => {
+  items.slice(0, 8).forEach((snap, idx) => {
     const prev = history[idx + 1];
     const delta = prev ? snap.overall - prev.overall : null;
     const row = document.createElement('div');
@@ -546,6 +1137,12 @@ function renderHistory(history, wallet) {
     row.appendChild(meta);
     ui.historyList.appendChild(row);
   });
+  if (!isPro() && history.length > items.length) {
+    const lock = document.createElement('div');
+    lock.className = 'list-sub';
+    lock.textContent = `Pulse Pro unlocks full history (${history.length - items.length} older snapshot${history.length - items.length > 1 ? 's' : ''} hidden).`;
+    ui.historyList.appendChild(lock);
+  }
 }
 
 function renderSuggestions(list) {
@@ -571,6 +1168,53 @@ function renderSuggestions(list) {
   });
 }
 
+function buildNarrative(snapshot, previous) {
+  if (!previous) return 'Baseline established. Pulse will build perspective as more snapshots arrive.';
+  const delta = snapshot.overall - previous.overall;
+  const parts = [];
+  if (Math.abs(delta) < 1) parts.push('Pulse remained steady this month.');
+  else if (delta > 0) parts.push(`Pulse improved by ${delta.toFixed(1)} compared to last month.`);
+  else parts.push(`Pulse softened by ${Math.abs(delta).toFixed(1)} compared to last month.`);
+  parts.push(`Connections: ${describeConnections(snapshot.connections)}`);
+  parts.push(`Activity: ${describeActivity(snapshot.recurring)}`);
+  parts.push(`Exposure: ${describeExposure(snapshot.exposures)}`);
+  return parts.join(' ');
+}
+
+function renderNarrative(snapshot, previous) {
+  if (!ui.narrativeText) return;
+  if (ui.narrativeBadge) {
+    ui.narrativeBadge.textContent =
+      snapshot && snapshot.narrativeSource === 'claude' ? 'Claude' : 'Pulse';
+  }
+  if (snapshot && snapshot.narrative) {
+    ui.narrativeText.textContent = snapshot.narrative;
+    return;
+  }
+  ui.narrativeText.textContent = buildNarrative(snapshot, previous);
+}
+
+function renderDeepDives(snapshot, previous) {
+  if (!ui.deepDiveList) return;
+  if (ui.deepDiveBadge) ui.deepDiveBadge.textContent = 'All plans';
+  const factors = deriveFactors(snapshot, previous);
+  ui.deepDiveList.classList.remove('empty');
+  ui.deepDiveList.innerHTML = '';
+  ['connections', 'activity', 'exposure', 'consistency'].forEach((key) => {
+    const items = factors[key] || [];
+    const row = document.createElement('div');
+    row.className = 'list-item';
+    const title = document.createElement('div');
+    title.innerHTML = `<div class="list-title">${key[0].toUpperCase() + key.slice(1)}</div>`;
+    const meta = document.createElement('div');
+    meta.className = 'list-sub';
+    meta.innerText = items.length ? items.join(' ') : 'No notable changes.';
+    row.appendChild(title);
+    row.appendChild(meta);
+    ui.deepDiveList.appendChild(row);
+  });
+}
+
 function renderSnapshot(snapshot, previous) {
   ui.pulseScore.textContent = snapshot.overall ?? '--';
   const delta = previous ? snapshot.overall - previous.overall : null;
@@ -584,7 +1228,13 @@ function renderSnapshot(snapshot, previous) {
   }
 
   ui.lastSnapshot.textContent = formatDate(snapshot.timestamp);
-  ui.snapshotNote.textContent = snapshot.mode === 'demo' ? 'Using demo data. Connect to run a live snapshot.' : 'Snapshot stored locally.';
+  if (snapshot.mode === 'demo') {
+    ui.snapshotNote.textContent = 'Using demo data. Connect to run a live snapshot.';
+  } else if (snapshot.source === 'server' || snapshot.mode === 'cron') {
+    ui.snapshotNote.textContent = 'Snapshot stored on the server.';
+  } else {
+    ui.snapshotNote.textContent = 'Snapshot stored locally.';
+  }
   ui.trendSummary.textContent = delta === null ? 'First reading' : `Change: ${delta >= 0 ? '+' : ''}${delta.toFixed(1)}`;
 
   ui.scoreConnections.textContent = snapshot.categories.connections;
@@ -597,11 +1247,27 @@ function renderSnapshot(snapshot, previous) {
   ui.descExposure.textContent = describeExposure(snapshot.exposures);
   ui.descConsistency.textContent = describeConsistency(snapshot.categories.consistency, delta);
 
+  latestSnapshot = snapshot;
+  simulation.cleared.clear();
   renderConnections(snapshot.connections);
   renderRecurring(snapshot.recurring);
   renderHistory(historyForWallet(snapshot.wallet), snapshot.wallet);
   renderSuggestions(buildSuggestions(snapshot));
-  latestSnapshot = snapshot;
+  renderNarrative(snapshot, previous);
+  renderDeepDives(snapshot, previous);
+}
+
+function canRunManualSnapshot(trigger) {
+  if (trigger !== 'manual') return true;
+  if (isPro()) return true;
+  const wallet = currentAccount || (latestSnapshot && latestSnapshot.wallet);
+  const history = historyForWallet(wallet);
+  const lastManual = history.find((h) => h.mode === 'manual');
+  if (lastManual && !isOlderThan(lastManual.timestamp, 1)) {
+    ui.snapshotNote.textContent = 'Free plan: manual snapshots limited to once per day.';
+    return false;
+  }
+  return true;
 }
 
 function deriveChanges(snapshot, previous) {
@@ -609,10 +1275,10 @@ function deriveChanges(snapshot, previous) {
   const delta = previous ? snapshot.overall - previous.overall : null;
 
   if (!previous) {
-    changes.connections.push('Baseline established — first snapshot.');
-    changes.activity.push('Baseline established — first snapshot.');
-    changes.exposure.push('Baseline established — first snapshot.');
-    changes.consistency.push('Baseline established — first snapshot.');
+    changes.connections.push('Baseline established - first snapshot.');
+    changes.activity.push('Baseline established - first snapshot.');
+    changes.exposure.push('Baseline established - first snapshot.');
+    changes.consistency.push('Baseline established - first snapshot.');
     return { delta, changes };
   }
 
@@ -640,6 +1306,44 @@ function deriveChanges(snapshot, previous) {
   }
 
   return { delta, changes };
+}
+
+function deriveFactors(snapshot, previous) {
+  const factors = { connections: [], activity: [], exposure: [], consistency: [] };
+  if (!previous) {
+    factors.connections.push('Initial connections baseline recorded.');
+    factors.activity.push('Initial activity baseline recorded.');
+    factors.exposure.push('Initial exposure baseline recorded.');
+    factors.consistency.push('Consistency will adjust as history grows.');
+    return factors;
+  }
+
+  const unlimitedNow = snapshot.connections.filter((c) => c.unlimited).length;
+  const unlimitedPrev = previous.connections.filter((c) => c.unlimited).length;
+  if (unlimitedNow > unlimitedPrev) factors.connections.push('Unlimited connections increased.');
+  if (unlimitedNow < unlimitedPrev) factors.connections.push('Unlimited connections decreased.');
+  if (!factors.connections.length) factors.connections.push('Connections profile remained similar.');
+
+  if (snapshot.recurring.length > previous.recurring.length) {
+    factors.activity.push('More recurring activity observed.');
+  } else if (snapshot.recurring.length < previous.recurring.length) {
+    factors.activity.push('Recurring activity reduced.');
+  } else {
+    factors.activity.push('Recurring activity steady.');
+  }
+
+  const assetsNow = snapshot.exposures.filter((x) => x.normalized > 0).length;
+  const assetsPrev = previous.exposures.filter((x) => x.normalized > 0).length;
+  if (assetsNow > assetsPrev) factors.exposure.push('Holdings became more diverse.');
+  else if (assetsNow < assetsPrev) factors.exposure.push('Holdings became more concentrated.');
+  else factors.exposure.push('Exposure balance stayed similar.');
+
+  const delta = snapshot.overall - previous.overall;
+  if (Math.abs(delta) < 1) factors.consistency.push('Pulse remained stable.');
+  else if (delta > 0) factors.consistency.push('Pulse improved slightly.');
+  else factors.consistency.push('Pulse softened slightly.');
+
+  return factors;
 }
 
 function renderChangeList(node, items, emptyText) {
@@ -721,6 +1425,7 @@ function handleDeepLink() {
 }
 
 async function runSnapshot(trigger = 'manual') {
+  if (!canRunManualSnapshot(trigger)) return;
   const ready = await ensureWallet();
   let snap;
   let previous = null;
@@ -735,6 +1440,23 @@ async function runSnapshot(trigger = 'manual') {
   const spec = WATCHLIST[networkId];
   const existing = historyForWallet(currentAccount);
   previous = existing[0];
+
+  if (apiAvailable) {
+    try {
+      const remote = await fetchJSON(`${API_BASE}/api/wallet/${currentAccount}/snapshots/run`, {
+        method: 'POST',
+        body: JSON.stringify({ chainId: networkId, trigger })
+      });
+      snap = remote.snapshot;
+      previous = remote.previous || previous;
+      saveSnapshot(snap);
+      renderSnapshot(snap, previous);
+      return;
+    } catch (e) {
+      console.warn('server snapshot failed', e.message);
+      ui.snapshotNote.textContent = 'Backend snapshot unavailable. Falling back to local wallet analysis.';
+    }
+  }
 
   if (!spec) {
     snap = buildDemoSnapshot(currentAccount, currentNetwork.name);
@@ -768,15 +1490,35 @@ async function runSnapshot(trigger = 'manual') {
   };
 
   saveSnapshot(snap);
+  await saveSnapshotRemote(currentAccount, snap);
   renderSnapshot(snap, previous);
 }
 
 function initUI() {
+  updatePlanUI();
   updateFrequencyRadios();
+  renderAccountControls(null);
+
+  if (ui.walletAddress) {
+    ui.walletAddress.addEventListener('click', copyWalletAddress);
+  }
+
+  if (ui.watchlistAddButton) {
+    ui.watchlistAddButton.addEventListener('click', addWatchedWallet);
+  }
+
+  if (ui.alertsToggle) {
+    ui.alertsToggle.addEventListener('change', (e) => toggleAlerts(e.target.checked));
+  }
+
+  renderWatchlist();
 
   document.querySelectorAll('input[name="frequency"]').forEach((radio) => {
     radio.addEventListener('change', (e) => {
       saveSettings({ frequency: e.target.value });
+      persistSettingsRemote(currentAccount || (latestSnapshot && latestSnapshot.wallet), {
+        snapshotFrequency: e.target.value
+      });
     });
   });
 
@@ -797,6 +1539,130 @@ function initUI() {
   });
 
   ui.snapshotButton.addEventListener('click', () => runSnapshot('manual'));
+
+  if (ui.upgradeButton) {
+    ui.upgradeButton.addEventListener('click', async () => {
+      const wallet = currentAccount || (latestSnapshot && latestSnapshot.wallet);
+      if (!wallet) {
+        ui.linkNote.textContent = 'Connect a wallet first.';
+        return;
+      }
+      if (!apiAvailable) {
+        ui.linkNote.textContent = 'Backend sync unavailable.';
+        return;
+      }
+      try {
+        const result = await fetchJSON(`${API_BASE}/api/wallet/${wallet}/billing/checkout`, {
+          method: 'POST',
+          body: JSON.stringify({ returnUrl: window.location.href })
+        });
+        if (result && result.url) {
+          window.location.href = result.url;
+          return;
+        }
+        ui.linkNote.textContent = 'Checkout session could not be created.';
+      } catch (e) {
+        if ((e.message || '').includes('503')) {
+          const refreshed = await refreshEntitlementRemote(wallet);
+          ui.linkNote.textContent =
+            refreshed && refreshed.plan === 'pro'
+              ? 'Pro access is active.'
+              : 'Billing is not configured yet. Pro access is allowlisted for this build.';
+          return;
+        }
+        ui.linkNote.textContent = e.message || 'Unable to start checkout.';
+      }
+    });
+  }
+
+  if (ui.managePlanButton) {
+    ui.managePlanButton.addEventListener('click', async () => {
+      const wallet = currentAccount || (latestSnapshot && latestSnapshot.wallet);
+      if (!wallet || !apiAvailable) {
+        ui.linkNote.textContent = 'Backend sync unavailable.';
+        return;
+      }
+      try {
+        const result = await fetchJSON(`${API_BASE}/api/wallet/${wallet}/billing/portal`, {
+          method: 'POST',
+          body: JSON.stringify({ returnUrl: window.location.href })
+        });
+        if (result && result.url) window.location.href = result.url;
+      } catch (e) {
+        ui.linkNote.textContent = e.message || 'Unable to open billing portal.';
+      }
+    });
+  }
+
+  if (ui.shareCardButton) {
+    ui.shareCardButton.addEventListener('click', () => {
+      const history = historyForWallet(currentAccount || (latestSnapshot && latestSnapshot.wallet));
+      const target = latestSnapshot || history[0];
+      if (!target || !target.wallet) {
+        ui.linkNote.textContent = 'Run a snapshot first.';
+        return;
+      }
+      const month = formatMonthKey(target.timestamp);
+      const url = `${API_BASE || window.location.origin}/api/wallet/${target.wallet}/snapshots/${month}/card.svg`;
+      window.open(url, '_blank', 'noopener');
+      ui.linkNote.textContent = 'Share card opened in a new tab.';
+    });
+  }
+
+  if (ui.shareFrameButton) {
+    ui.shareFrameButton.addEventListener('click', async () => {
+      const history = historyForWallet(currentAccount || (latestSnapshot && latestSnapshot.wallet));
+      const target = latestSnapshot || history[0];
+      if (!target || !target.wallet) {
+        ui.linkNote.textContent = 'Run a snapshot first.';
+        return;
+      }
+      const month = formatMonthKey(target.timestamp);
+      const frameUrl = `${API_BASE || window.location.origin}/api/wallet/${target.wallet}/snapshots/${month}/frame`;
+      try {
+        await navigator.clipboard.writeText(frameUrl);
+        ui.linkNote.textContent = 'Frame URL copied — paste it into a Farcaster cast.';
+      } catch {
+        ui.linkNote.textContent = frameUrl;
+      }
+    });
+  }
+
+  if (ui.saveEmailButton) {
+    ui.saveEmailButton.addEventListener('click', async () => {
+      const ok = await ensureWallet();
+      if (!ok || !currentAccount) return;
+      if (!apiAvailable) {
+        ui.emailStatus.textContent = 'Backend sync unavailable.';
+        return;
+      }
+      try {
+        await requestReminderEmail(currentAccount);
+      } catch (e) {
+        ui.emailStatus.textContent = e.message || 'Unable to send confirmation email.';
+      }
+    });
+  }
+
+  if (ui.remindersToggle) {
+    ui.remindersToggle.addEventListener('change', async (e) => {
+      const ok = await ensureWallet();
+      if (!ok || !currentAccount) return;
+      if (!apiAvailable) {
+        ui.emailStatus.textContent = 'Backend sync unavailable.';
+        e.target.checked = Boolean(currentWalletProfile && currentWalletProfile.settings && currentWalletProfile.settings.emailEnabled);
+        return;
+      }
+      try {
+        await persistSettingsRemote(currentAccount, { emailEnabled: e.target.checked });
+        ui.emailStatus.textContent = e.target.checked
+          ? 'Monthly reminder emails enabled.'
+          : 'Monthly reminder emails disabled.';
+      } catch (err) {
+        ui.emailStatus.textContent = err.message || 'Unable to update reminder setting.';
+      }
+    });
+  }
 
   if (ui.changesButton) {
     ui.changesButton.addEventListener('click', () => {

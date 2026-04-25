@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pulse | Wallet Wellness</title>
+  <meta property="og:title" content="Pulse — Wallet Wellness" />
+  <meta property="og:description" content="A monthly health check for your EVM wallet. Approvals, subscriptions, and a single Pulse score." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -17,7 +21,10 @@
         <p class="muted">Wallet wellness, clearly.</p>
       </div>
       <div class="top-actions">
+        <span class="plan-pill" id="planPill">Free</span>
         <span class="status-pill" id="statusPill">Disconnected</span>
+        <button id="upgradeButton" class="ghost small">Upgrade to Pro</button>
+        <button id="managePlanButton" class="ghost small" style="display:none">Manage plan</button>
         <button id="connectButton" class="primary">Connect wallet</button>
       </div>
     </header>
@@ -50,7 +57,7 @@
 
       <div class="panel hero-actions">
         <div class="label">Snapshots</div>
-        <p class="muted small">Pulse can capture your wallet health monthly by default. You can stay on manual-only if you prefer.</p>
+        <p class="muted small">Pulse prefers backend snapshots for secure history and automation. If the backend cannot analyze the current chain, it falls back to local wallet analysis in the browser.</p>
         <div class="frequency">
           <label class="radio">
             <input type="radio" name="frequency" value="monthly" checked>
@@ -63,13 +70,43 @@
         </div>
         <button id="snapshotButton" class="secondary">Run snapshot now</button>
         <div class="inline-note" id="snapshotNote">No snapshots yet.</div>
+        <div class="account-card">
+          <div class="field-label">Reminder email</div>
+          <div class="input-row">
+            <input id="emailInput" class="text-input" type="email" placeholder="name@example.com" />
+            <button id="saveEmailButton" class="ghost small">Send confirmation</button>
+          </div>
+          <label class="toggle-row">
+            <input id="remindersToggle" type="checkbox" />
+            <span>Send monthly email reminders <em class="muted small">(Pro)</em></span>
+          </label>
+          <label class="toggle-row">
+            <input id="alertsToggle" type="checkbox" />
+            <span>Real-time approval alerts <em class="muted small">(Pro)</em></span>
+          </label>
+          <div class="inline-note" id="emailStatus">Connect a wallet to manage reminders.</div>
+          <div class="inline-note" id="alertsStatus"></div>
+        </div>
         <div class="cta-row">
           <button id="changesButton" class="ghost small">View changes</button>
-          <button id="emailButton" class="ghost small">Email summary</button>
+          <button id="emailButton" class="ghost small">Open email draft</button>
           <button id="linkButton" class="ghost small">Copy deep link</button>
+          <button id="shareCardButton" class="ghost small">Share card</button>
+          <button id="shareFrameButton" class="ghost small">Share as Frame</button>
         </div>
         <div class="inline-note" id="linkNote"></div>
       </div>
+    </section>
+
+    <section class="panel narrative">
+      <div class="section-header">
+        <div>
+          <div class="label">Narrative summary</div>
+          <p class="muted small">A brief monthly perspective on your Pulse.</p>
+        </div>
+        <div class="badge" id="narrativeBadge">Free</div>
+      </div>
+      <div id="narrativeText" class="muted">Run a snapshot to generate a summary.</div>
     </section>
 
     <section class="panel breakdown">
@@ -118,11 +155,23 @@
       <div class="panel list-panel">
         <div class="section-header">
           <div>
+            <div class="label">Deep dives</div>
+            <p class="muted small">Why each category looks the way it does.</p>
+          </div>
+          <div class="badge" id="deepDiveBadge">Free</div>
+        </div>
+        <div id="deepDiveList" class="list-body empty">Run a snapshot to see details.</div>
+      </div>
+
+      <div class="panel list-panel">
+        <div class="section-header">
+          <div>
             <div class="label">Connections</div>
-            <p class="muted small">Recent token approvals by spender. Review inactive or unlimited connections periodically.</p>
+            <p class="muted small">Token and NFT approvals by spender. Toggle rows to simulate cleanup, or revoke in one click.</p>
           </div>
           <a id="revokeLink" class="muted small" target="_blank" rel="noreferrer">Open revoke.cash</a>
         </div>
+        <div id="simulationSummary" class="inline-note" style="display:none">Simulating cleanup — Pulse would be <b id="simulatedScore">--</b>.</div>
         <div id="connectionsList" class="list-body empty">Connect your wallet to load connections.</div>
       </div>
 
@@ -134,6 +183,23 @@
           </div>
         </div>
         <div id="recurringList" class="list-body empty">No recurring patterns detected yet.</div>
+      </div>
+
+      <div class="panel list-panel">
+        <div class="section-header">
+          <div>
+            <div class="label">Watchlist</div>
+            <p class="muted small">Track other wallets — a cold-storage address, a treasury multisig, someone you advise.</p>
+          </div>
+          <span class="badge" id="watchlistBadge">0 / 1</span>
+        </div>
+        <div class="input-row" style="margin-bottom: 10px">
+          <input id="watchlistAddressInput" class="text-input" type="text" placeholder="0xWalletAddress" />
+          <input id="watchlistLabelInput" class="text-input" type="text" placeholder="Label (optional)" style="max-width: 180px" />
+          <button id="watchlistAddButton" class="ghost small">Add</button>
+        </div>
+        <div id="watchlistList" class="list-body empty">No watched wallets yet.</div>
+        <div class="inline-note" id="watchlistNote"></div>
       </div>
 
       <div class="panel list-panel">

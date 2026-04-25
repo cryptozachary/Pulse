@@ -2,24 +2,25 @@
   "name": "blocktesting",
   "version": "1.0.0",
   "description": "",
-  "main": "hardhat.config.js",
+  "main": "server/index.js",
   "scripts": {
-  "compile": "hardhat compile",
-  "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia",
-  "serve": "http-server public -c-1",
-  "start": "npm run compile && npm run serve"
-}
-,
+    "start": "node server/index.js",
+    "dev:server": "node server/index.js",
+    "cron:monthly": "node server/cron.js",
+    "alerts:poll": "node server/alerts.js",
+    "test": "node --test"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.33.1",
     "dotenv": "^16.5.0",
-    "ethers": "^6.14.3"
-  },
-  "devDependencies": {
-    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
-    "hardhat": "^2.24.2",
-    "http-server": "^14.1.1"
+    "ethers": "^6.14.3",
+    "express": "^4.19.2",
+    "mongodb": "^6.7.0",
+    "node-cron": "^3.0.3",
+    "nodemailer": "^6.9.14",
+    "stripe": "^17.3.1"
   }
 }
