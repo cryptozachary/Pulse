@@ -8,6 +8,8 @@
     "dev:server": "node server/index.js",
     "cron:monthly": "node server/cron.js",
     "alerts:poll": "node server/alerts.js",
+    "reconcile:subscriptions": "node server/reconcile.js",
+    "vendor:frontend": "node scripts/vendor-frontend-deps.js",
     "test": "node --test"
   },
   "keywords": [],
@@ -22,5 +24,10 @@
     "node-cron": "^3.0.3",
     "nodemailer": "^6.9.14",
     "stripe": "^17.3.1"
+  },
+  "optionalDependencies": {
+    "@opentelemetry/api": "^1.9.0",
+    "@sentry/node": "^8.40.0",
+    "mongodb-memory-server": "^10.1.2"
   }
 }

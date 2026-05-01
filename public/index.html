@@ -12,8 +12,63 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
+  <!-- Server-injected runtime config (Sentry DSN, env). Synchronous so the
+       Sentry init script below sees PULSE_SENTRY_DSN. -->
+  <script src="/runtime-config.js"></script>
+  <!-- Sentry browser SDK (optional). Loaded only when window.PULSE_SENTRY_DSN
+       is set on the page. Failing to load is silent. -->
+  <script>
+    (function () {
+      if (!window.PULSE_SENTRY_DSN) return;
+      var s = document.createElement('script');
+      // Self-hosted via scripts/vendor-frontend-deps.js — no third-party CDN.
+      s.src = '/vendor/sentry.min.js';
+      s.onload = function () {
+        if (!window.Sentry) return;
+        var ETH = /\b0x[a-fA-F0-9]{40}\b/g;
+        var EMAIL = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+        function scrub(v) {
+          if (v == null) return v;
+          if (typeof v === 'string') return v.replace(ETH, function (m) { return m.slice(0, 8) + '…'; }).replace(EMAIL, '[email]');
+          if (Array.isArray(v)) return v.map(scrub);
+          if (typeof v === 'object') {
+            var out = {};
+            for (var k in v) {
+              if (Object.prototype.hasOwnProperty.call(v, k)) {
+                if (/^(authorization|cookie|password|secret|token|api[-_]?key)$/i.test(k)) out[k] = '[redacted]';
+                else out[k] = scrub(v[k]);
+              }
+            }
+            return out;
+          }
+          return v;
+        }
+        window.Sentry.init({
+          dsn: window.PULSE_SENTRY_DSN,
+          environment: window.PULSE_SENTRY_ENV || 'production',
+          tracesSampleRate: 0.05,
+          beforeSend: function (event) {
+            try {
+              if (event.request) event.request = scrub(event.request);
+              if (event.extra) event.extra = scrub(event.extra);
+              if (event.contexts) event.contexts = scrub(event.contexts);
+              if (event.user) { event.user.email = '[email]'; event.user.ip_address = null; }
+              if (event.message) event.message = scrub(event.message);
+              if (Array.isArray(event.breadcrumbs)) {
+                event.breadcrumbs = event.breadcrumbs.map(function (b) { return Object.assign({}, b, { message: scrub(b.message), data: scrub(b.data) }); });
+              }
+            } catch (_) { return null; }
+            return event;
+          }
+        });
+      };
+      s.onerror = function () { console.warn('Sentry CDN failed to load; client errors will only hit the console.'); };
+      document.head.appendChild(s);
+    })();
+  </script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <div class="shell">
     <header class="topbar">
       <div class="brand-wrap">
@@ -21,14 +76,15 @@
         <p class="muted">Wallet wellness, clearly.</p>
       </div>
       <div class="top-actions">
-        <span class="plan-pill" id="planPill">Free</span>
-        <span class="status-pill" id="statusPill">Disconnected</span>
-        <button id="upgradeButton" class="ghost small">Upgrade to Pro</button>
-        <button id="managePlanButton" class="ghost small" style="display:none">Manage plan</button>
-        <button id="connectButton" class="primary">Connect wallet</button>
+        <span class="plan-pill" id="planPill" aria-label="Current plan">Free</span>
+        <span class="status-pill" id="statusPill" aria-live="polite" aria-label="Connection status">Disconnected</span>
+        <button id="upgradeButton" class="ghost small" aria-label="Upgrade to Pulse Pro">Upgrade to Pro</button>
+        <button id="managePlanButton" class="ghost small" style="display:none" aria-label="Manage Pulse Pro subscription">Manage plan</button>
+        <button id="connectButton" class="primary" aria-label="Connect Ethereum wallet">Connect wallet</button>
       </div>
     </header>
 
+    <main id="main-content">
     <section class="hero">
       <div class="panel hero-score">
         <div class="label">Pulse score</div>
@@ -69,11 +125,11 @@
           </label>
         </div>
         <button id="snapshotButton" class="secondary">Run snapshot now</button>
-        <div class="inline-note" id="snapshotNote">No snapshots yet.</div>
+        <div class="inline-note" id="snapshotNote" role="status" aria-live="polite">No snapshots yet.</div>
         <div class="account-card">
-          <div class="field-label">Reminder email</div>
+          <label class="field-label" for="emailInput">Reminder email</label>
           <div class="input-row">
-            <input id="emailInput" class="text-input" type="email" placeholder="name@example.com" />
+            <input id="emailInput" class="text-input" type="email" placeholder="name@example.com" aria-label="Email address for reminders" />
             <button id="saveEmailButton" class="ghost small">Send confirmation</button>
           </div>
           <label class="toggle-row">
@@ -84,8 +140,8 @@
             <input id="alertsToggle" type="checkbox" />
             <span>Real-time approval alerts <em class="muted small">(Pro)</em></span>
           </label>
-          <div class="inline-note" id="emailStatus">Connect a wallet to manage reminders.</div>
-          <div class="inline-note" id="alertsStatus"></div>
+          <div class="inline-note" id="emailStatus" role="status" aria-live="polite">Connect a wallet to manage reminders.</div>
+          <div class="inline-note" id="alertsStatus" role="status" aria-live="polite"></div>
         </div>
         <div class="cta-row">
           <button id="changesButton" class="ghost small">View changes</button>
@@ -194,12 +250,12 @@
           <span class="badge" id="watchlistBadge">0 / 1</span>
         </div>
         <div class="input-row" style="margin-bottom: 10px">
-          <input id="watchlistAddressInput" class="text-input" type="text" placeholder="0xWalletAddress" />
-          <input id="watchlistLabelInput" class="text-input" type="text" placeholder="Label (optional)" style="max-width: 180px" />
+          <input id="watchlistAddressInput" class="text-input" type="text" placeholder="0xWalletAddress" aria-label="Wallet address to watch" />
+          <input id="watchlistLabelInput" class="text-input" type="text" placeholder="Label (optional)" style="max-width: 180px" aria-label="Label for watched wallet" />
           <button id="watchlistAddButton" class="ghost small">Add</button>
         </div>
-        <div id="watchlistList" class="list-body empty">No watched wallets yet.</div>
-        <div class="inline-note" id="watchlistNote"></div>
+        <div id="watchlistList" class="list-body empty" role="list">No watched wallets yet.</div>
+        <div class="inline-note" id="watchlistNote" role="status" aria-live="polite"></div>
       </div>
 
       <div class="panel list-panel">
@@ -213,9 +269,17 @@
         <div id="historyList" class="list-body empty">No history yet.</div>
       </div>
     </section>
+    </main>
   </div>
 
-  <div id="changesOverlay" class="overlay hidden">
+  <footer class="footer">
+    <a href="/privacy.html">Privacy</a> ·
+    <a href="/terms.html">Terms</a> ·
+    <a href="/disclaimer.html">Disclaimer</a> ·
+    <button id="deleteAccountButton" class="danger-link" type="button">Delete my data</button>
+  </footer>
+
+  <div id="changesOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="changesTitle">
     <div class="overlay-backdrop"></div>
     <div class="overlay-card">
       <div class="overlay-head">

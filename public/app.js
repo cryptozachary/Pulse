@@ -1,5 +1,7 @@
 ﻿// public/app.js
-import { ethers } from 'https://cdn.jsdelivr.net/npm/ethers@6.14.3/+esm';
+// Self-hosted ethers — see scripts/vendor-frontend-deps.js. We deliberately
+// don't import from a CDN so a compromised CDN can't inject signing logic.
+import { ethers } from '/vendor/ethers.esm.js';
 
 const STORAGE_KEY = 'pulse_snapshots_v1';
 const SETTINGS_KEY = 'pulse_settings_v1';
@@ -161,6 +163,7 @@ const ui = {
   watchlistNote: document.getElementById('watchlistNote'),
   alertsToggle: document.getElementById('alertsToggle'),
   alertsStatus: document.getElementById('alertsStatus'),
+  deleteAccountButton: document.getElementById('deleteAccountButton'),
   // Changes overlay
   changesOverlay: document.getElementById('changesOverlay'),
   closeChanges: document.getElementById('closeChanges'),
@@ -320,9 +323,14 @@ async function fetchJSON(url, opts = {}) {
   return res.json();
 }
 
+// Cap localStorage at 30 snapshots total — at ~30 KB each, that's ~900 KB,
+// comfortably under every browser's quota. Server has the full history
+// anyway; this is just a local convenience cache.
+const LOCAL_HISTORY_CAP = 30;
+
 function replaceHistoryForWallet(wallet, snapshots) {
   const history = loadHistory().filter((s) => (s.wallet || '').toLowerCase() !== (wallet || '').toLowerCase());
-  const combined = [...snapshots, ...history].slice(0, 80);
+  const combined = [...snapshots, ...history].slice(0, LOCAL_HISTORY_CAP);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(combined));
 }
 
@@ -475,7 +483,7 @@ function historyForWallet(wallet) {
 function saveSnapshot(snapshot) {
   const history = loadHistory();
   const next = [snapshot, ...history.filter((s) => !(s.wallet === snapshot.wallet && s.timestamp === snapshot.timestamp))];
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next.slice(0, 30)));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(next.slice(0, LOCAL_HISTORY_CAP)));
 }
 
 async function saveSnapshotRemote(wallet, snapshot) {
@@ -898,6 +906,8 @@ function renderConnections(connections) {
   updateSimulation(connections);
 }
 
+let latestPreviousSnapshot = null;
+
 function updateSimulation(connections) {
   if (!ui.simulationSummary || !ui.simulatedScore) return;
   if (!latestSnapshot || !connections.length || simulation.cleared.size === 0) {
@@ -905,12 +915,13 @@ function updateSimulation(connections) {
     return;
   }
   const remaining = connections.filter((c) => !simulation.cleared.has(simulation.key(c)));
-  const previousHistory = historyForWallet(latestSnapshot.wallet)[1] || null;
+  // Use the previous snapshot as the server returned it, not localStorage,
+  // so the simulation is consistent with what the server's score is based on.
   const categories = computeScores({
     allowances: remaining,
     exposures: latestSnapshot.exposures,
     recurring: latestSnapshot.recurring,
-    previous: previousHistory
+    previous: latestPreviousSnapshot
   });
   const overall = Math.round(
     (categories.connections + categories.activity + categories.exposure + categories.consistency) / 4
@@ -1026,6 +1037,27 @@ async function toggleAlerts(enabled) {
   } catch (e) {
     ui.alertsToggle.checked = !enabled;
     ui.alertsStatus.textContent = e.message || 'Unable to toggle alerts.';
+  }
+}
+
+async function deleteAccount() {
+  const wallet = currentAccount || (latestSnapshot && latestSnapshot.wallet);
+  if (!wallet) {
+    if (ui.linkNote) ui.linkNote.textContent = 'Connect a wallet first.';
+    return;
+  }
+  const confirmed = window.confirm(
+    'This permanently deletes your Pulse account: wallet record, snapshot history, watchlist, and session.\n\nThis cannot be undone. Continue?'
+  );
+  if (!confirmed) return;
+  try {
+    await fetchJSON(`${API_BASE}/api/wallet/${wallet}`, { method: 'DELETE' });
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(SETTINGS_KEY);
+    localStorage.removeItem(PLAN_KEY);
+    window.location.href = '/?deleted=1';
+  } catch (e) {
+    if (ui.linkNote) ui.linkNote.textContent = e.message || 'Delete failed.';
   }
 }
 
@@ -1248,6 +1280,7 @@ function renderSnapshot(snapshot, previous) {
   ui.descConsistency.textContent = describeConsistency(snapshot.categories.consistency, delta);
 
   latestSnapshot = snapshot;
+  latestPreviousSnapshot = previous || null;
   simulation.cleared.clear();
   renderConnections(snapshot.connections);
   renderRecurring(snapshot.recurring);
@@ -1511,6 +1544,10 @@ function initUI() {
     ui.alertsToggle.addEventListener('change', (e) => toggleAlerts(e.target.checked));
   }
 
+  if (ui.deleteAccountButton) {
+    ui.deleteAccountButton.addEventListener('click', deleteAccount);
+  }
+
   renderWatchlist();
 
   document.querySelectorAll('input[name="frequency"]').forEach((radio) => {
@@ -1729,4 +1766,44 @@ function initUI() {
   window.addEventListener('hashchange', handleDeepLink);
 }
 
-initUI();
+function showFatalUI(err) {
+  console.error('Pulse init failed:', err);
+  let banner = document.getElementById('fatalBanner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'fatalBanner';
+    banner.style.cssText =
+      'position:fixed;top:0;left:0;right:0;background:#c2453a;color:#fff;padding:12px 16px;font-family:Manrope,sans-serif;font-size:14px;z-index:2000;text-align:center;';
+    banner.innerHTML =
+      'Pulse hit an error loading the dashboard. ' +
+      '<a href="/" style="color:#fff;text-decoration:underline">Reload</a> ' +
+      'or <a href="/?clear=1" style="color:#fff;text-decoration:underline">reset local data</a>.';
+    document.body.appendChild(banner);
+  }
+}
+
+// Allow ?clear=1 to wipe local cache when an error is suspected to be cache-driven.
+if (window.location.search.includes('clear=1')) {
+  try {
+    localStorage.clear();
+    history.replaceState({}, '', window.location.pathname);
+  } catch (e) {
+    console.warn('localStorage clear failed', e);
+  }
+}
+
+window.addEventListener('error', (event) => {
+  // Only treat init-time errors as fatal; later runtime errors can be handled
+  // by the relevant feature path.
+  if (!window.__pulseInitDone) showFatalUI(event.error || new Error(event.message));
+});
+window.addEventListener('unhandledrejection', (event) => {
+  if (!window.__pulseInitDone) showFatalUI(event.reason || new Error('unhandled rejection'));
+});
+
+try {
+  initUI();
+  window.__pulseInitDone = true;
+} catch (err) {
+  showFatalUI(err);
+}

@@ -157,6 +157,63 @@ button.small { font-size: 12px; padding: 8px 10px; }
 .list-item.cleared { opacity: 0.5; text-decoration: line-through; }
 #simulationSummary { display: none; margin-bottom: 10px; background: #f3f7ff; color: #2f6bff; padding: 10px 12px; border-radius: 10px; }
 
+.legal { max-width: 720px; margin: 60px auto; padding: 0 20px; line-height: 1.55; }
+.legal h1 { margin-bottom: 8px; }
+.legal h2 { margin-top: 28px; margin-bottom: 8px; font-size: 18px; }
+.legal ul { padding-left: 20px; }
+.legal li { margin-bottom: 6px; }
+
+.footer { max-width: 100%; padding: 28px 12px 36px; text-align: center; color: var(--muted); font-size: 13px; }
+.footer a { color: var(--muted); margin: 0 6px; text-decoration: none; }
+.footer a:hover { color: var(--accent, #2f6bff); text-decoration: underline; }
+.footer .danger-link { color: #c2453a; cursor: pointer; background: none; border: none; padding: 0; font-size: 13px; }
+.footer .danger-link:hover { text-decoration: underline; }
+
+/* Visible focus for keyboard navigation */
+:focus-visible {
+  outline: 2px solid var(--accent, #2f6bff);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Skip link — only visible when focused, lets keyboard users jump past
+   the topbar straight to the main content. */
+.skip-link {
+  position: absolute;
+  top: -40px;
+  left: 8px;
+  background: var(--accent, #2f6bff);
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 6px;
+  text-decoration: none;
+  z-index: 1000;
+  transition: top 120ms ease;
+}
+.skip-link:focus { top: 8px; }
+
+/* Respect users who've asked their OS to limit motion. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Mobile-responsive: collapse the multi-column hero/grid on small screens */
+@media (max-width: 720px) {
+  .topbar { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .top-actions { width: 100%; flex-wrap: wrap; }
+  .hero { grid-template-columns: 1fr !important; }
+  .grid { grid-template-columns: 1fr !important; }
+  .meta-row { grid-template-columns: 1fr 1fr; }
+  .input-row { flex-wrap: wrap; }
+  .input-row .text-input { flex: 1 1 100%; min-width: 0; }
+  .cta-row { flex-wrap: wrap; }
+  .list-item { flex-wrap: wrap; gap: 8px; }
+  .connection-actions { width: 100%; justify-content: flex-end; }
+}
+
 .frequency {
   display: grid;
   gap: 8px;

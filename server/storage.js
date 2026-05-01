@@ -141,6 +141,73 @@ async function updateSubscription(walletId, { status, subscriptionId, customerId
   return res && res.value ? res.value : res;
 }
 
+async function wasEventProcessed(eventId) {
+  if (!eventId) return false;
+  const db = getDb();
+  const doc = await db.collection('processed_events').findOne({ eventId });
+  return Boolean(doc);
+}
+
+async function markEventProcessed(eventId) {
+  if (!eventId) return;
+  const db = getDb();
+  try {
+    await db
+      .collection('processed_events')
+      .insertOne({ eventId, processedAt: new Date() });
+  } catch (err) {
+    // Duplicate-key on unique index → already processed; treat as success.
+    if (!err || err.code !== 11000) throw err;
+  }
+}
+
+async function countSnapshotsSince(walletId, since) {
+  const db = getDb();
+  return db
+    .collection('snapshots')
+    .countDocuments({ walletId, timestamp: { $gte: since.toISOString() } });
+}
+
+// Atomic daily counter — used by the Anthropic circuit breaker. Returns
+// the post-increment count. Caller compares to its cap; if over, fall
+// back to heuristic without making the API call.
+async function incrementDailyCounter(name, dateKey) {
+  const db = getDb();
+  const id = `${name}:${dateKey}`;
+  const result = await db.collection('daily_counters').findOneAndUpdate(
+    { _id: id },
+    {
+      $inc: { count: 1 },
+      $setOnInsert: { name, dateKey, createdAt: new Date() }
+    },
+    { upsert: true, returnDocument: 'after' }
+  );
+  const doc = result && result.value ? result.value : result;
+  return (doc && doc.count) || 1;
+}
+
+async function tryRecordAlertOnce(key) {
+  if (!key) return false;
+  const db = getDb();
+  try {
+    await db.collection('sent_alerts').insertOne({ key, ts: new Date() });
+    return true; // we are the first to record this alert
+  } catch (err) {
+    if (err && err.code === 11000) return false; // already sent
+    throw err;
+  }
+}
+
+async function deleteWalletData(walletId) {
+  const db = getDb();
+  await Promise.all([
+    db.collection('wallets').deleteOne({ walletId }),
+    db.collection('snapshots').deleteMany({ walletId }),
+    db.collection('sessions').deleteMany({ walletId }),
+    db.collection('tokens').deleteMany({ walletId })
+  ]);
+}
+
 async function listWatchedWallets(walletId) {
   const wallet = await getWallet(walletId);
   return Array.isArray(wallet.watchlist) ? wallet.watchlist : [];
@@ -228,6 +295,12 @@ module.exports = {
   addWatchedWallet,
   removeWatchedWallet,
   updateAlertState,
+  wasEventProcessed,
+  markEventProcessed,
+  countSnapshotsSince,
+  deleteWalletData,
+  tryRecordAlertOnce,
+  incrementDailyCounter,
   setEmail,
   setPendingEmail,
   confirmEmail,

@@ -711,5 +711,15 @@ module.exports = {
   WATCHLIST,
   createPulseEngine,
   formatAmount,
-  classifyCadence
+  classifyCadence,
+  // Internal helpers exposed for tests. Don't depend on these from other
+  // server modules — call createSnapshot() instead.
+  __testables: {
+    discoverApprovals,
+    discoverNftApprovals,
+    detectRecurring,
+    collectBalances,
+    computeScores,
+    curatedApprovalScan
+  }
 };

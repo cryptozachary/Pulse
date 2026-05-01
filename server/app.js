@@ -11,6 +11,10 @@ const { createNarrativeService } = require('./narrative');
 const { createBillingService } = require('./billing');
 const { renderCardSvg } = require('./cardRenderer');
 const security = require('./security');
+const observability = require('./observability');
+const { createMetrics } = require('./metrics');
+const audit = require('./audit');
+const { probeAll } = require('./healthDeep');
 const {
   normalizeEmail,
   normalizeWallet,
@@ -23,6 +27,63 @@ const {
 
 const FREE_WATCHLIST_LIMIT = 1;
 const PRO_WATCHLIST_LIMIT = 10;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const MAGIC_LINK_EMAIL_COOLDOWN_MS = 60 * 1000;
+const MAGIC_LINK_EMAIL_DAILY_CAP = 5;
+
+// Tracks recent magic-link requests by target email so we can't be used
+// to spam someone else's inbox even if a wallet sender is rate-limit-evading.
+function createMagicLinkEmailThrottle() {
+  const lastSent = new Map();      // email -> timestamp
+  const dailyCount = new Map();    // email -> { count, windowStart }
+  return {
+    check(email) {
+      const now = Date.now();
+      const last = lastSent.get(email) || 0;
+      if (now - last < MAGIC_LINK_EMAIL_COOLDOWN_MS) {
+        return { allowed: false, reason: 'cooldown', retryAfter: Math.ceil((MAGIC_LINK_EMAIL_COOLDOWN_MS - (now - last)) / 1000) };
+      }
+      const bucket = dailyCount.get(email);
+      if (bucket && now - bucket.windowStart < ONE_DAY_MS) {
+        if (bucket.count >= MAGIC_LINK_EMAIL_DAILY_CAP) {
+          return { allowed: false, reason: 'daily_cap' };
+        }
+      }
+      return { allowed: true };
+    },
+    record(email) {
+      const now = Date.now();
+      lastSent.set(email, now);
+      const bucket = dailyCount.get(email);
+      if (!bucket || now - bucket.windowStart >= ONE_DAY_MS) {
+        dailyCount.set(email, { count: 1, windowStart: now });
+      } else {
+        bucket.count += 1;
+      }
+    }
+  };
+}
+
+// Per-wallet in-flight snapshot guard. Avoids charging Claude / hitting RPC
+// twice when a user double-clicks "Run snapshot" or two devices race.
+function createSnapshotMutex() {
+  const inFlight = new Map();
+  return {
+    async run(walletId, fn) {
+      if (inFlight.has(walletId)) {
+        return { conflict: true };
+      }
+      const promise = (async () => fn())();
+      inFlight.set(walletId, promise);
+      try {
+        const result = await promise;
+        return { conflict: false, result };
+      } finally {
+        inFlight.delete(walletId);
+      }
+    }
+  };
+}
 
 function parseCookies(header = '') {
   return header
@@ -50,6 +111,10 @@ function createApp(deps = {}) {
   const narrativeService = deps.narrative || createNarrativeService({ config });
   const billing = deps.billing || createBillingService({ config, storage });
   const logger = deps.logger || console;
+  const snapshotMutex = deps.snapshotMutex || createSnapshotMutex();
+  const magicLinkThrottle = deps.magicLinkThrottle || createMagicLinkEmailThrottle();
+  const metrics = deps.metrics || createMetrics();
+  const budgets = (config.budgets || { freeSnapshotsPerDay: 5, proSnapshotsPerDay: 60 });
 
   const app = express();
   const publicDir = path.resolve(__dirname, '..', 'public');
@@ -82,7 +147,26 @@ function createApp(deps = {}) {
     next();
   });
   app.use(security.createRequestLogger({ logger }));
+  app.use(security.attachSecurityHeaders({ isProduction: process.env.NODE_ENV === 'production' }));
   app.use(security.attachCorsHeaders({ appOrigin: config.appOrigin }));
+
+  // Per-request metrics. Strip dynamic path segments (wallet ids, months)
+  // so the route label stays bounded.
+  app.use((req, res, next) => {
+    const startedAt = Date.now();
+    res.on('finish', () => {
+      const route = req.route && req.route.path
+        ? req.route.path
+        : req.originalUrl.replace(/0x[a-fA-F0-9]{40}/g, ':wallet').replace(/\/\d{4}-\d{2}/g, '/:month').split('?')[0];
+      const labels = { method: req.method, route, status: String(res.statusCode) };
+      metrics.inc('pulse_http_requests_total', labels);
+      metrics.observeMs('pulse_http_request_duration_ms', Date.now() - startedAt, {
+        method: req.method,
+        route
+      });
+    });
+    next();
+  });
   app.use(
     security.createRateLimiter({
       windowMs: config.rateLimit.windowMs,
@@ -100,24 +184,30 @@ function createApp(deps = {}) {
 
   app.use(security.enforceTrustedOrigin({ appOrigin: config.appOrigin }));
 
-  function authLimiterKey(req) {
-    return `${req.ip || req.socket.remoteAddress || 'anon'}:${req.path}`;
+  // Bucket authenticated requests by wallet — that's the cost-bearing unit
+  // and avoids punishing two users behind the same NAT.
+  function ipPathKey(req) {
+    return `ip:${req.ip || req.socket.remoteAddress || 'anon'}:${req.path}`;
+  }
+  function userOrIpKey(req) {
+    if (req.sessionWallet) return `wallet:${req.sessionWallet}:${req.path}`;
+    return ipPathKey(req);
   }
 
   const authLimiter = security.createRateLimiter({
     windowMs: config.rateLimit.windowMs,
     max: config.rateLimit.authMax,
-    keyFn: authLimiterKey
+    keyFn: ipPathKey // pre-auth: must be IP-based since there's no session yet
   });
   const snapshotLimiter = security.createRateLimiter({
     windowMs: config.rateLimit.windowMs,
     max: config.rateLimit.snapshotMax,
-    keyFn: authLimiterKey
+    keyFn: userOrIpKey
   });
   const cardLimiter = security.createRateLimiter({
     windowMs: config.rateLimit.windowMs,
     max: config.rateLimit.cardMax || 60,
-    keyFn: authLimiterKey
+    keyFn: userOrIpKey
   });
 
   async function getWalletProfile(walletId) {
@@ -147,11 +237,26 @@ function createApp(deps = {}) {
 
   app.post('/auth/request', authLimiter, async (req, res) => {
     if (!req.sessionWallet) return res.status(401).json({ error: 'wallet session required' });
+    let emailAddress;
     try {
-      const emailAddress = normalizeEmail((req.body || {}).email);
+      emailAddress = normalizeEmail((req.body || {}).email);
+    } catch (err) {
+      return res.status(400).json({ error: err.message || 'invalid email' });
+    }
+    const throttle = magicLinkThrottle.check(emailAddress);
+    if (!throttle.allowed) {
+      const message =
+        throttle.reason === 'cooldown'
+          ? `Please wait ${throttle.retryAfter}s before requesting another link.`
+          : 'Too many magic-link requests for this email today.';
+      if (throttle.retryAfter) res.setHeader('Retry-After', throttle.retryAfter);
+      return res.status(429).json({ error: message });
+    }
+    try {
       await storage.setPendingEmail(req.sessionWallet, emailAddress);
       const link = await auth.issueMagicLink(req.sessionWallet, emailAddress);
       await email.sendEmail(emailAddress, 'Confirm your Pulse email', `Confirm email: ${link}`);
+      magicLinkThrottle.record(emailAddress);
       res.json({ ok: true });
     } catch (err) {
       res.status(400).json({ error: err.message || 'invalid email' });
@@ -204,6 +309,31 @@ function createApp(deps = {}) {
       secure: config.session.secureCookies
     });
     res.json({ ok: true });
+  });
+
+  app.post('/auth/logout-all', async (req, res) => {
+    if (!req.sessionWallet) return res.status(401).json({ error: 'wallet session required' });
+    let removed = 0;
+    if (typeof auth.destroyAllSessionsForWallet === 'function') {
+      removed = await auth.destroyAllSessionsForWallet(req.sessionWallet);
+    } else {
+      await auth.destroySession(req.sessionId);
+      removed = 1;
+    }
+    res.clearCookie(config.session.cookieName, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: config.session.secureCookies
+    });
+    await audit.record({
+      actor: req.sessionWallet,
+      target: req.sessionWallet,
+      action: 'logout_all',
+      detail: { sessionsRevoked: removed },
+      requestId: req.requestId,
+      sourceIp: req.ip
+    }, { logger });
+    res.json({ ok: true, sessionsRevoked: removed });
   });
 
   app.get('/auth/session', async (req, res) => {
@@ -299,37 +429,68 @@ function createApp(deps = {}) {
   });
 
   app.post('/api/wallet/:id/snapshots/run', snapshotLimiter, async (req, res) => {
+    let payload;
     try {
-      const payload = sanitizeSnapshotRunPayload(req.body || {});
-      const wallet = await getWalletProfile(req.walletId);
-      const chainId = payload.chainId || (wallet.settings || {}).preferredChainId;
-      if (!chainId) {
-        return res.status(400).json({ error: 'preferred chain required' });
-      }
-      const existing = await storage.listSnapshots(req.walletId, 2);
-      const previous = existing[0] || null;
-      const snapshot = await pulseEngine.createSnapshot({
-        walletId: req.walletId,
-        chainId,
-        previous,
-        trigger: payload.trigger
-      });
-
-      const narrative = await narrativeService.generate({ snapshot, previous });
-      const enriched = {
-        ...snapshot,
-        narrative: narrative.text,
-        narrativeSource: narrative.source,
-        narrativeModel: narrative.model || null,
-        month: snapshot.timestamp.slice(0, 7)
-      };
-
-      await storage.updateSettings(req.walletId, { preferredChainId: chainId });
-      const stored = await storage.storeSnapshot(req.walletId, enriched);
-      res.json({ snapshot: stored, previous });
+      payload = sanitizeSnapshotRunPayload(req.body || {});
     } catch (err) {
-      res.status(400).json({ error: err.message || 'snapshot failed' });
+      return res.status(400).json({ error: err.message || 'invalid payload' });
     }
+
+    const wallet = await getWalletProfile(req.walletId);
+    const chainId = payload.chainId || (wallet.settings || {}).preferredChainId;
+    if (!chainId) {
+      return res.status(400).json({ error: 'preferred chain required' });
+    }
+
+    // Per-wallet daily snapshot cap to bound Claude + RPC spend.
+    const dailyLimit =
+      wallet.plan === 'pro' ? budgets.proSnapshotsPerDay : budgets.freeSnapshotsPerDay;
+    const since = new Date(Date.now() - ONE_DAY_MS);
+    const todayCount = await storage.countSnapshotsSince(req.walletId, since);
+    if (todayCount >= dailyLimit) {
+      return res.status(429).json({
+        error:
+          wallet.plan === 'pro'
+            ? `Daily snapshot cap reached (${dailyLimit}). Try again tomorrow.`
+            : `Free plan limit: ${dailyLimit} snapshots per day. Upgrade to Pulse Pro for ${budgets.proSnapshotsPerDay}.`
+      });
+    }
+
+    let guarded;
+    try {
+      guarded = await snapshotMutex.run(req.walletId, async () => {
+        const existing = await storage.listSnapshots(req.walletId, 2);
+        const previous = existing[0] || null;
+        const snapshot = await pulseEngine.createSnapshot({
+          walletId: req.walletId,
+          chainId,
+          previous,
+          trigger: payload.trigger
+        });
+        const narrative = await narrativeService.generate({ snapshot, previous });
+        const enriched = {
+          ...snapshot,
+          narrative: narrative.text,
+          narrativeSource: narrative.source,
+          narrativeModel: narrative.model || null,
+          month: snapshot.timestamp.slice(0, 7)
+        };
+        await storage.updateSettings(req.walletId, { preferredChainId: chainId });
+        const stored = await storage.storeSnapshot(req.walletId, enriched);
+        return { snapshot: stored, previous };
+      });
+    } catch (err) {
+      return res.status(400).json({ error: err.message || 'snapshot failed' });
+    }
+    if (guarded.conflict) {
+      return res.status(409).json({ error: 'snapshot already running for this wallet' });
+    }
+    metrics.inc('pulse_snapshots_total', {
+      chain: String(chainId),
+      plan: wallet.plan,
+      narrative_source: (guarded.result.snapshot && guarded.result.snapshot.narrativeSource) || 'unknown'
+    });
+    res.json(guarded.result);
   });
 
   app.post('/api/wallet/:id/snapshots', async (req, res) => {
@@ -398,6 +559,28 @@ function createApp(deps = {}) {
     }
   });
 
+  app.delete('/api/wallet/:id', async (req, res) => {
+    try {
+      await storage.deleteWalletData(req.walletId);
+      await auth.destroySession(req.sessionId);
+      await audit.record({
+        actor: req.sessionWallet,
+        target: req.walletId,
+        action: 'wallet_deleted',
+        requestId: req.requestId,
+        sourceIp: req.ip
+      }, { logger });
+      res.clearCookie(config.session.cookieName, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: config.session.secureCookies
+      });
+      res.json({ ok: true, deleted: req.walletId });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'delete failed' });
+    }
+  });
+
   app.patch('/api/wallet/:id/alerts', async (req, res) => {
     try {
       const updates = sanitizeAlertsPayload(req.body || {});
@@ -446,9 +629,57 @@ function createApp(deps = {}) {
     }
   });
 
-  app.get('/health', (_req, res) => res.json({ ok: true, billing: billing.isEnabled() }));
+  // Health probe — checks Mongo too so a sick instance can be restarted by
+  // the platform. Returns 503 (not 200) when the DB ping fails so an LB
+  // health check actually marks it unhealthy.
+  const getDbPing = deps.getDbPing || (async () => true);
+  // Prometheus-compatible metrics. Public by default — these counters are
+  // operational telemetry, not user data. If you want it gated, add an
+  // auth check here.
+  app.get('/metrics', (_req, res) => {
+    res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+    res.send(metrics.expose());
+  });
+
+  // Tiny runtime config script that exposes safe-to-public values to the
+  // frontend (e.g. the browser Sentry DSN). Cached for a minute since it
+  // never changes mid-deploy.
+  app.get('/runtime-config.js', (_req, res) => {
+    const browserDsn = (config.errorTracking && config.errorTracking.browserDsn) || null;
+    const env = (config.errorTracking && config.errorTracking.environment) || 'development';
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.send(
+      `window.PULSE_SENTRY_DSN=${JSON.stringify(browserDsn)};` +
+      `window.PULSE_SENTRY_ENV=${JSON.stringify(env)};`
+    );
+  });
+
+  app.get('/health', async (_req, res) => {
+    const dbOk = await getDbPing();
+    const status = dbOk ? 200 : 503;
+    res.status(status).json({
+      ok: dbOk,
+      billing: billing.isEnabled(),
+      db: dbOk ? 'ok' : 'unreachable'
+    });
+  });
+
+  // Deep probe — actually hits external deps. Slow on purpose; not the
+  // LB healthcheck. Use it from monitoring or manual diagnosis.
+  app.get('/health/deep', async (_req, res) => {
+    try {
+      const result = await probeAll({ config, getDbPing });
+      res.status(result.ok ? 200 : 503).json(result);
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
   app.use(express.static(publicDir));
   app.get('/', (_req, res) => res.sendFile(path.join(publicDir, 'index.html')));
+
+  // Centralised error handler — must be the last middleware.
+  app.use(observability.expressErrorHandler());
 
   return app;
 }

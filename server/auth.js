@@ -108,11 +108,19 @@ async function destroySession(sessionId) {
   await db.collection('sessions').deleteOne({ sessionId });
 }
 
+async function destroyAllSessionsForWallet(walletId) {
+  if (!walletId) return 0;
+  const db = getDb();
+  const result = await db.collection('sessions').deleteMany({ walletId });
+  return result.deletedCount || 0;
+}
+
 module.exports = {
   buildWalletMessage,
   consumeToken,
   createSession,
   destroySession,
+  destroyAllSessionsForWallet,
   getSession,
   issueMagicLink,
   issueWalletChallenge,

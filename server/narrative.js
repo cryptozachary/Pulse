@@ -63,7 +63,11 @@ function summarizeSnapshotForPrompt(snapshot) {
 
 function createNarrativeService(deps = {}) {
   const config = deps.config || defaultConfig;
-  const logger = deps.logger || console;
+  const { createLogger } = require('./logger');
+  const logger = deps.logger || createLogger();
+  const storage = deps.storage || (() => {
+    try { return require('./storage'); } catch { return null; }
+  })();
 
   const anthropicConfig = config.anthropic || {};
   let client = deps.client || null;
@@ -76,7 +80,7 @@ function createNarrativeService(deps = {}) {
       client = new Ctor({ apiKey: anthropicConfig.apiKey });
       return client;
     } catch (err) {
-      logger.warn && logger.warn('Anthropic SDK unavailable:', err.message);
+      logger.warn('Anthropic SDK unavailable', { error: err.message });
       return null;
     }
   }
@@ -85,6 +89,31 @@ function createNarrativeService(deps = {}) {
     const fallback = heuristicNarrative(snapshot, previous);
     const active = getClient();
     if (!active) return { text: fallback, source: 'heuristic' };
+
+    // Global circuit breaker. Atomic increment in Mongo; if today's count
+    // exceeds the cap, we drop to heuristic without making the API call.
+    // Cap = 0 disables the breaker entirely.
+    const cap = anthropicConfig.dailyCallCap || 0;
+    if (cap > 0 && storage && typeof storage.incrementDailyCounter === 'function') {
+      try {
+        const dateKey = new Date().toISOString().slice(0, 10);
+        const used = await storage.incrementDailyCounter('anthropic_calls', dateKey);
+        if (used > cap) {
+          logger.warn('anthropic daily cap exceeded; falling back to heuristic', {
+            used,
+            cap,
+            dateKey
+          });
+          return { text: fallback, source: 'heuristic_capped' };
+        }
+      } catch (err) {
+        // If the counter itself fails, prefer to make the call rather than
+        // silently disable narratives. Log so we notice.
+        logger.warn('anthropic counter failed; proceeding without breaker', {
+          error: err.message
+        });
+      }
+    }
 
     const payload = {
       current: summarizeSnapshotForPrompt(snapshot),
@@ -112,7 +141,7 @@ function createNarrativeService(deps = {}) {
       if (!text) return { text: fallback, source: 'heuristic' };
       return { text, source: 'claude', model: anthropicConfig.model || null };
     } catch (err) {
-      logger.warn && logger.warn('Claude narrative failed, using heuristic:', err.message);
+      logger.warn('Claude narrative failed, using heuristic', { error: err.message });
       return { text: fallback, source: 'heuristic' };
     }
   }

@@ -37,6 +37,31 @@ Narrative (optional — falls back to a heuristic summary if unset):
 - `ANTHROPIC_API_KEY`
 - `ANTHROPIC_MODEL` (default `claude-haiku-4-5-20251001`)
 
+## Deploy
+
+A `Dockerfile` is included (multi-stage, Node 20 Alpine, runs as the unprivileged `node` user). To run locally:
+
+```
+docker build -t pulse .
+docker run --rm -p 4000:4000 --env-file .env pulse
+```
+
+The container exposes `/health` and is wired with a Docker `HEALTHCHECK`.
+
+CI runs on every push and pull request via [.github/workflows/test.yml](.github/workflows/test.yml) — installs deps with `npm ci`, runs the test suite, and smoke-loads every server module.
+
+### Production-required env
+
+The app validates configuration at boot and refuses to start on errors:
+- In production (`NODE_ENV=production`), `MONGO_URI` is required.
+- If any `STRIPE_*` var is set, all of `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` must be set.
+- Warnings (non-fatal) are emitted for missing `APP_ORIGIN` and `SENTRY_DSN` in production.
+
+### Optional integrations
+
+- **Sentry** — set `SENTRY_DSN` and install `@sentry/node` to ship server errors. Without it, errors fall back to a structured stderr line.
+- **Background jobs** — `npm run cron:monthly` runs the digest. `npm run alerts:poll` runs the approval-alerts polling pass; schedule it every 10–15 minutes.
+
 ## Notes
 
 - Approvals are discovered dynamically from `Approval` logs where the wallet is the owner, then the current `allowance` is read per (token, spender). If the RPC rejects wide log queries, the engine falls back to a curated spender scan.
