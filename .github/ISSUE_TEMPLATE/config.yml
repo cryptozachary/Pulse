@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/USER/pulse/security/policy
+    about: Please report security issues via the disclosure process in SECURITY.md, not via a public issue.
+  - name: Question or discussion
+    url: https://github.com/USER/pulse/discussions
+    about: For open-ended questions, design discussion, or help getting Pulse running, use Discussions.

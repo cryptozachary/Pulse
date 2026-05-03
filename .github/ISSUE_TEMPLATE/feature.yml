@@ -1,0 +1,55 @@
+name: Feature request
+description: Suggest something new or an improvement to existing behavior
+title: "[Feature]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the suggestion. The more concrete you can be about the problem, the easier it is to scope a solution.
+
+        **Big features should start as a discussion, not a PR.** Open this issue first; we'll figure out the right shape together.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the user need, not the solution. "I can't tell if my treasury wallet has new approvals" is better than "add an alerts dashboard."
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: How would you imagine this working? Sketches, mockups, or pseudocode are fine.
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: What else did you think about? Why is this the right approach?
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Approximate scope
+      options:
+        - Small (a few hours, single file)
+        - Medium (a day or two, a couple of files)
+        - Large (a week+, architectural)
+        - I'm not sure
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Confirmations
+      options:
+        - label: I searched existing issues and didn't find a duplicate
+          required: true
+        - label: I'm willing to help implement this (optional but appreciated)
+          required: false

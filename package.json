@@ -1,8 +1,16 @@
 {
-  "name": "blocktesting",
+  "name": "pulse",
   "version": "1.0.0",
-  "description": "",
+  "description": "Wallet wellness for EVM chains — non-custodial dashboard with monthly Pulse score, Claude-generated narratives, NFT + ERC-20 approval audit, real-time alerts, and one-click revoke.",
   "main": "server/index.js",
+  "homepage": "https://github.com/USER/pulse#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/USER/pulse.git"
+  },
+  "bugs": {
+    "url": "https://github.com/USER/pulse/issues"
+  },
   "scripts": {
     "start": "node server/index.js",
     "dev:server": "node server/index.js",
@@ -12,9 +20,23 @@
     "vendor:frontend": "node scripts/vendor-frontend-deps.js",
     "test": "node --test"
   },
-  "keywords": [],
+  "keywords": [
+    "ethereum",
+    "evm",
+    "wallet",
+    "wallet-health",
+    "approvals",
+    "revoke",
+    "defi",
+    "subscriptions",
+    "nft",
+    "web3"
+  ],
   "author": "",
-  "license": "ISC",
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.33.1",
     "dotenv": "^16.5.0",

@@ -1,13 +1,30 @@
 # Pulse
 
-Pulse is a wallet health application. It serves a static frontend and an Express API from the same process, stores wallet history in MongoDB, and generates server-side snapshots across Ethereum, Optimism, Polygon, Base, and Arbitrum. Pro subscribers get Claude-generated monthly narratives, deep-dive explanations, and longer history.
+[![CI](https://github.com/USER/pulse/actions/workflows/test.yml/badge.svg)](https://github.com/USER/pulse/actions/workflows/test.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+[![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen)](https://nodejs.org/)
+
+Pulse is a non-custodial wallet wellness application. It serves a static frontend and an Express API from the same process, stores wallet history in MongoDB, and generates server-side snapshots across **Ethereum, Optimism, Polygon, Base, Arbitrum, and zkSync Era**. Pro subscribers get Claude-generated monthly narratives, real-time approval alerts, multi-wallet tracking, and longer history.
+
+## Highlights
+
+- **Dynamic approval audit** — discovers ERC-20 + NFT (`setApprovalForAll`) approvals from on-chain logs, not a curated list
+- **Subscription radar** — groups outflows by counterparty + cadence, classifies weekly / monthly / quarterly patterns
+- **One-click revoke** — builds and sends the revoke tx in your own wallet; Pulse never signs anything
+- **Monthly Pulse score** — four categories: Connections, Activity, Exposure, Consistency
+- **Claude-narrated monthly digest** — short, opinionated, plain-English summary of what changed
+- **Shareable card + Farcaster Frame** — OG-ready SVG of your monthly snapshot
+- **Pro tier via Stripe** — automated monthly emails, real-time alerts, watchlist (multi-wallet), full history
 
 ## Run
 
 1. Install dependencies with `npm install`.
-2. Configure `.env` values (see below) for MongoDB, chain RPC URLs, Stripe, and Anthropic.
-3. Start the app with `npm start`.
-4. Monthly snapshot+reminder cron: `npm run cron:monthly` (schedule externally).
+2. Vendor frontend deps (ethers + Sentry browser): `npm run vendor:frontend`.
+3. Copy `.env.example` to `.env` and fill in what you need.
+4. Start the app with `npm start`.
+5. Monthly snapshot + email digest cron: `npm run cron:monthly` (schedule externally).
+6. Real-time approval alerts cron: `npm run alerts:poll` (schedule every 10–15 min).
+7. Subscription reconciliation: `npm run reconcile:subscriptions` (schedule daily).
 
 ## Key Environment Variables
 
@@ -61,6 +78,20 @@ The app validates configuration at boot and refuses to start on errors:
 
 - **Sentry** — set `SENTRY_DSN` and install `@sentry/node` to ship server errors. Without it, errors fall back to a structured stderr line.
 - **Background jobs** — `npm run cron:monthly` runs the digest. `npm run alerts:poll` runs the approval-alerts polling pass; schedule it every 10–15 minutes.
+
+## Contributing
+
+Contributions welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, code style, and PR process. For security issues, see [SECURITY.md](SECURITY.md). All contributors are expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+A high-level [RUNBOOK.md](RUNBOOK.md) covers operational playbooks (Stripe failures, alerts runner stopped, key rotation, etc.).
+
+## License
+
+Pulse is licensed under the **GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)**.
+
+In short: you may use, modify, and redistribute Pulse under the terms of that license. **If you run a modified version of Pulse as a network service, you must release your modifications under the same license.** This is intentional — Pulse is open-source software, not a freebie for hosting providers.
+
+The full license text will be in `LICENSE` once added. Until then, see <https://www.gnu.org/licenses/agpl-3.0.en.html>.
 
 ## Notes
 
